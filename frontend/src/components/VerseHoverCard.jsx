@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api/client.js';
+import { versePreviewText } from '../utils/versePreviewText.mjs';
 
 // Convert OSIS dot-format ("Isa.56.10-Isa.56.11") to reader format ("Isa 56:10").
 // Takes only the start of a range, since the reader navigates to a single point.
@@ -50,7 +51,7 @@ export default function VerseHoverCard({ refStr, rect, bibleModule, onNavigate, 
       ) : (
         <>
           <p className="break-words text-sm leading-relaxed text-parchment/90">
-            {verses.slice(0, 2).map((v) => v.content.replace(/<[^>]+>/g, '')).join(' ')}
+            {verses.slice(0, 2).map((v) => versePreviewText(v.content)).join(' ')}
             {verses.length > 2 && <span className="text-muted"> …</span>}
           </p>
           {verses.length > 2 && (
