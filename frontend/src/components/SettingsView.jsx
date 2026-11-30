@@ -165,7 +165,7 @@ export default function SettingsView({ user, onUserUpdate, onOpenChangePassword,
   }, []);
 
   return (
-    <div className="mx-auto w-full max-w-lg p-8">
+    <div className="mx-auto h-full w-full max-w-lg overflow-y-auto p-8 [scrollbar-gutter:stable]">
       <h2 className="mb-6 font-display text-2xl text-parchment">Settings</h2>
 
       {/* Profile */}
