@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api/client.js';
+import useScriptureNotes from '../hooks/useScriptureNotes.js';
 import { getAdjacentChapter, BIBLE_BOOKS } from '../utils/bibleBooks.js';
 import { parseVerseTokens, collectStrongsKeys } from '../utils/parseInterlinear.js';
 import { annotateCodexRefs } from '../utils/codexAnnotate.js';
 import VerseCommentaryEditor from './VerseCommentaryEditor.jsx';
+import VerseNotesPopup from './VerseNotesPopup.jsx';
 import ShareFindingModal from './ShareFindingModal.jsx';
 
 const BOOK_BY_OSIS = Object.fromEntries(BIBLE_BOOKS.map((b) => [b.osis, b]));
@@ -156,7 +158,8 @@ export default function ReaderPane({
   const [focusedVerseKey, setFocusedVerseKey] = useState(null);
   const [loadingAdjacent, setLoadingAdjacent] = useState(false);
   const [highlightMap, setHighlightMap] = useState({}); // verseKey → { id, color }
-  const [commentaryMap, setCommentaryMap] = useState(new Set()); // Set of verse refs with personal entries
+  const [verseNotes, setVerseNotes] = useState(null);
+  const { countNotes, noteVersion } = useScriptureNotes(verses, isLoggedIn);
   const [contextMenu, setContextMenu] = useState(null);   // { verseKey, verseRef, x, y }
   const [noteEditor, setNoteEditor] = useState(null);     // { verseRef, x, y }
   const [shareFinding, setShareFinding] = useState(null);   // { verseRef, verseText, x, y }
@@ -206,19 +209,26 @@ export default function ReaderPane({
     }
   }, []);
 
-  const loadCommentaryIndicators = useCallback(async (book, chapter) => {
-    if (!isLoggedIn) return;
-    try {
-      const refs = await api.listPersonalCommentaryRefs(`${book} ${chapter}:`);
-      setCommentaryMap((prev) => {
-        const prefix = `${book} ${chapter}:`;
-        const next = new Set(prev);
-        for (const ref of prev) { if (ref.startsWith(prefix)) next.delete(ref); }
-        for (const ref of refs) next.add(ref);
-        return next;
-      });
-    } catch { /* not logged in or network error */ }
-  }, [isLoggedIn]);
+  function renderNoteIndicator(verse, verseKey) {
+    const count = countNotes(verse);
+    if (!count) return null;
+    const label = `View ${count} ${count === 1 ? 'note' : 'notes'}`;
+    return (
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        onClick={(event) => {
+          event.stopPropagation();
+          const rect = event.currentTarget.getBoundingClientRect();
+          setVerseNotes({ reference: verseKeyToRef(verseKey), x: rect.left, y: rect.bottom });
+        }}
+        className="inline-flex h-5 w-5 items-center justify-center align-middle hover:text-amber-500"
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+      </button>
+    );
+  }
 
   // ── chapter loader ───────────────────────────────────────────────────────
 
@@ -278,7 +288,7 @@ export default function ReaderPane({
         return newVerses;
       });
 
-      // Remove highlights and commentary indicators for any trimmed chapter
+      // Remove highlights for any trimmed chapter
       if (trimmed) {
         setHighlightMap((prev) => {
           const next = { ...prev };
@@ -287,22 +297,14 @@ export default function ReaderPane({
           }
           return next;
         });
-        setCommentaryMap((prev) => {
-          const prefix = `${trimmed.book} ${trimmed.chapter}:`;
-          const next = new Set(prev);
-          for (const ref of prev) { if (ref.startsWith(prefix)) next.delete(ref); }
-          return next;
-        });
       }
 
-      // Load highlights and personal commentary indicators for the new chapter (non-blocking)
       loadHighlights(book, chapter, mod);
-      loadCommentaryIndicators(book, chapter);
     } finally {
       loadingSlotKeys.current.delete(key);
       setLoadingAdjacent(false);
     }
-  }, [loadHighlights, loadCommentaryIndicators]);
+  }, [loadHighlights]);
 
   // ── main navigation effect ───────────────────────────────────────────────
 
@@ -397,14 +399,13 @@ export default function ReaderPane({
         const parsed = parseRefToChapter(reference);
         if (parsed) {
           loadHighlights(parsed.book, parsed.chapter, module);
-          loadCommentaryIndicators(parsed.book, parsed.chapter);
         }
       })
       .catch((e)  => { if (!cancelled) setError(e.message); })
       .finally(()  => { if (!cancelled) setLoading(false); });
 
     return () => { cancelled = true; };
-  }, [module, reference, focusMode, refreshNonce, loadSlot, loadHighlights, loadCommentaryIndicators]);
+  }, [module, reference, focusMode, refreshNonce, loadSlot, loadHighlights]);
 
   // ── scroll to pending verse ──────────────────────────────────────────────
 
@@ -909,6 +910,7 @@ export default function ReaderPane({
                         ].filter(Boolean).join(' ')}
                       >
                         <sup data-verse-number="true" className="mt-1 cursor-pointer select-none text-xs text-pageAccent hover:text-brass">{v.verseNr}</sup>
+                        {renderNoteIndicator(v, verseKey)}
                         {tokens.map((tok, ti) =>
                           tok.type === 'text' ? (
                             <span key={ti} className="font-display text-sm text-pageText">{tok.text}</span>
@@ -952,13 +954,7 @@ export default function ReaderPane({
                         ].filter(Boolean).join(' ')}
                       >
                         <sup data-verse-number="true" className="mr-1 cursor-pointer select-none text-xs text-pageAccent hover:text-brass">{v.verseNr}</sup>
-                        {commentaryMap.has(verseKeyToRef(verseKey)) && (
-                          <button
-                            onClick={(e) => { e.stopPropagation(); setNoteEditor({ verseRef: verseKeyToRef(verseKey), x: e.clientX, y: e.clientY }); }}
-                            title="View / edit personal commentary"
-                            className="mr-0.5 inline-block h-1.5 w-1.5 -translate-y-0.5 cursor-pointer rounded-full bg-amber-400/70 align-middle hover:bg-amber-400"
-                          />
-                        )}
+                        {renderNoteIndicator(v, verseKey)}
                         <span dangerouslySetInnerHTML={{ __html: annotateCodexRefs(v.content, codexEntries) }} />{' '}
                       </span>
                     );
@@ -1045,6 +1041,19 @@ export default function ReaderPane({
         document.body
       )}
 
+      {isLoggedIn && verseNotes && (
+        <VerseNotesPopup
+          key={verseNotes.reference}
+          {...verseNotes}
+          noteVersion={noteVersion}
+          onClose={() => setVerseNotes(null)}
+          onEditCommentary={() => {
+            setNoteEditor({ verseRef: verseNotes.reference, x: verseNotes.x, y: verseNotes.y });
+            setVerseNotes(null);
+          }}
+        />
+      )}
+
       {/* Note editor */}
       {noteEditor && (() => {
         const { verseRef } = noteEditor;
@@ -1054,13 +1063,7 @@ export default function ReaderPane({
             x={noteEditor.x}
             y={noteEditor.y}
             onClose={() => setNoteEditor(null)}
-            onSaved={() => {
-              onPersonalCommentarySaved?.();
-              if (verseRef) {
-                const m = verseRef.match(/^(.+?)\s+(\d+):/);
-                if (m) loadCommentaryIndicators(m[1], parseInt(m[2], 10));
-              }
-            }}
+            onSaved={onPersonalCommentarySaved}
           />
         );
       })()}

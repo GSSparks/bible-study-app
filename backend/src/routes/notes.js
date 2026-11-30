@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../db/prisma.js';
 import { requireLogin } from '../middleware/auth.js';
+import { findScriptureNotes } from '../services/scriptureNoteService.js';
 
 export const notesRouter = Router();
 
@@ -10,6 +11,20 @@ export const notesRouter = Router();
 // filtering every query by it); for now this only gates *who* can use
 // these features at all, not which user's data they see.
 notesRouter.use(requireLogin);
+
+notesRouter.get('/scripture', async (req, res, next) => {
+  try {
+    const { reference } = req.query;
+    // The indicator lookup is bounded to one chapter and the popup to one verse.
+    if (typeof reference !== 'string' || !/^[\p{L}\d .]+ \d+(?::\d+)?$/u.test(reference)) {
+      return res.status(400).json({ error: 'A chapter or verse reference is required' });
+    }
+    res.set('Cache-Control', 'private, no-store');
+    res.json(await findScriptureNotes(req.user.id, reference, reference.includes(':')));
+  } catch (err) {
+    next(err);
+  }
+});
 
 // GET /api/notes?reference=John.3.16       -> notes anchored to that passage
 // GET /api/notes?q=grace                   -> search title/body across ALL notes

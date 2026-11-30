@@ -41,6 +41,7 @@ export default function MainLayout({
   onCloseVerseDrawer,
   onOpenVerseTab,
   defaultBibleModule,
+  isLoggedIn,
 }) {
   const { width: commentaryWidth, onDragStart: onCommentaryDragStart } = useResizableWidth({
     key: 'scriptorium-commentary-width',
@@ -76,6 +77,7 @@ export default function MainLayout({
             {bible.tabs.map((tab) => (
               <div key={tab.id} className={tab.id === bible.activeTabId ? 'h-full' : 'hidden'}>
                 <ReaderPane
+                  isLoggedIn={isLoggedIn}
                   module={tab.module}
                   reference={focusedReference}
                   focusMode
@@ -167,6 +169,7 @@ export default function MainLayout({
             commentary.tabs.map((tab) => (
               <div key={tab.id} className={tab.id === commentary.activeTabId ? 'h-full' : 'hidden'}>
                 <CommentaryPane
+                  isLoggedIn={isLoggedIn}
                   module={tab.module}
                   reference={focusedReference}
                   bibleModule={defaultBibleModule}
