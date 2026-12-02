@@ -1,0 +1,22 @@
+{
+  "id": "forest",
+  "name": "Forest",
+  "colors": {
+    "ink":          "10 20 15",
+    "panel":        "16 30 22",
+    "rule":         "30 50 38",
+    "parchment":    "240 245 238",
+    "muted":        "120 148 130",
+    "brass":        "90 180 100",
+    "verdigris":    "50 140 110",
+    "page":         "232 238 220",
+    "page-text":    "25 40 28",
+    "page-muted":   "90 115 85",
+    "page-accent":  "60 130 70",
+    "page-border":  "190 210 180"
+  },
+  "fonts": {
+    "display": "lora",
+    "ui":      "dm-sans"
+  }
+}

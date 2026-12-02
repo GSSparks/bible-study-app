@@ -6,6 +6,8 @@ backend/public/
 images/
 .claude-account
 .claude/
-
+TODO.md
+library-export.json
+platform/
 # Source PDFs for digitization pipeline (large binaries, not source code)
 digitization/sources/*.pdf
