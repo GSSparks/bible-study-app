@@ -39,6 +39,9 @@ describe('Notes routes', () => {
       await agent.post('/api/notes').send({ reference: 'book:John', body: 'Book note' }).expect(201);
       expect((await chapter()).body).toEqual({ 15: 1, 16: 2, 17: 1 });
       expect((await verse()).body.map((entry) => entry.id)).toEqual(expect.arrayContaining([note.body.id, range.body.id]));
+      const passage = await agent.get('/api/notes/scripture')
+        .query({ reference: 'John 3:16–18', details: 'true' }).expect(200);
+      expect(passage.body.map((entry) => entry.id).sort()).toEqual([note.body.id, range.body.id].sort());
       await createAuthAgent(app).get('/api/notes/scripture').query({ reference: 'John 3:16' }).expect(401);
       await createTestUser(agent, { username: 'other-reader' });
       const otherReader = createAuthAgent(app);

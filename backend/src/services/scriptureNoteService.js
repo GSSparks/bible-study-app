@@ -1,15 +1,17 @@
 import { prisma } from '../db/prisma.js';
 import { toOsis, splitOsisSequence, osisVerseOrder } from './referenceParser.js';
 
+function toBounds(item) {
+  const [start, end = start] = item.split('-');
+  return [osisVerseOrder(start), osisVerseOrder(end)];
+}
+
 export async function findScriptureNotes(userId, reference, includeBody = false) {
   const passage = toOsis(reference);
-  if (!passage || passage.includes(',')) return includeBody ? [] : {};
-  const [start, end = start] = passage.split('-');
-  if (includeBody ? start !== end : start.split('.').slice(0, 2).join('.') !== end.split('.').slice(0, 2).join('.')) {
-    return includeBody ? [] : {};
-  }
-  const first = osisVerseOrder(start);
-  const last = osisVerseOrder(end);
+  if (!passage) return includeBody ? [] : {};
+  const queryBounds = splitOsisSequence(passage).map(toBounds);
+  const [[first, last]] = queryBounds;
+  if (!includeBody && (queryBounds.length !== 1 || Math.floor(first / 1000) !== Math.floor(last / 1000))) return {};
   const notes = await prisma.note.findMany({
     where: { userId, reference: { not: null } },
     orderBy: { updatedAt: 'desc' },
@@ -24,19 +26,17 @@ export async function findScriptureNotes(userId, reference, includeBody = false)
     if (/^(book|book-highlight|pdf-highlight):/i.test(note.reference)) continue;
     const osis = toOsis(note.reference);
     if (!osis) continue;
-    const verses = new Set();
-    for (const item of splitOsisSequence(osis)) {
-      const [from, to = from] = item.split('-');
-      const lower = Math.max(first, osisVerseOrder(from));
-      const upper = Math.min(last, osisVerseOrder(to));
-      if (includeBody && lower <= upper) {
+    const noteBounds = splitOsisSequence(osis).map(toBounds);
+    if (includeBody) {
+      if (noteBounds.some(([from, to]) => queryBounds.some(([start, end]) => from <= end && start <= to))) {
         matches.push(note);
-        break;
       }
-      if (!includeBody) {
-        for (let verse = lower; verse <= upper; verse += 1) {
-          verses.add(verse % 1000);
-        }
+      continue;
+    }
+    const verses = new Set();
+    for (const [from, to] of noteBounds) {
+      for (let verse = Math.max(first, from); verse <= Math.min(last, to); verse += 1) {
+        verses.add(verse % 1000);
       }
     }
     for (const verse of verses) counts[verse] = (counts[verse] ?? 0) + 1;

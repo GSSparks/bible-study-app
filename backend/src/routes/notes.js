@@ -14,13 +14,14 @@ notesRouter.use(requireLogin);
 
 notesRouter.get('/scripture', async (req, res, next) => {
   try {
-    const { reference } = req.query;
+    const { reference, details } = req.query;
     // The indicator lookup is bounded to one chapter and the popup to one verse.
-    if (typeof reference !== 'string' || !/^[\p{L}\d .]+ \d+(?::\d+)?$/u.test(reference)) {
+    if (typeof reference !== 'string' || !reference.trim() || reference.length > 500 ||
+        (details !== 'true' && !/^[\p{L}\d .]+ \d+(?::\d+)?$/u.test(reference))) {
       return res.status(400).json({ error: 'A chapter or verse reference is required' });
     }
     res.set('Cache-Control', 'private, no-store');
-    res.json(await findScriptureNotes(req.user.id, reference, reference.includes(':')));
+    res.json(await findScriptureNotes(req.user.id, reference, details === 'true' || reference.includes(':')));
   } catch (err) {
     next(err);
   }

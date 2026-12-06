@@ -73,7 +73,8 @@ export const api = {
     return request(`/notes${qs ? `?${qs}` : ''}`);
   },
   getNote: (id) => request(`/notes/${id}`),
-  getScriptureNotes: (reference) => request(`/notes/scripture?${new URLSearchParams({ reference })}`),
+  getScriptureNotes: (reference, { details = false } = {}) =>
+    request(`/notes/scripture?${new URLSearchParams(details ? { reference, details: 'true' } : { reference })}`),
   createNote: (note) => writeNote('/notes', { method: 'POST', body: JSON.stringify(note) }),
   updateNote: (id, patch) => writeNote(`/notes/${id}`, { method: 'PUT', body: JSON.stringify(patch) }),
   deleteNote: (id) => writeNote(`/notes/${id}`, { method: 'DELETE' }),
