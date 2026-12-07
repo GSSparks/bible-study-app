@@ -45,7 +45,7 @@ export default function VerseNotesPopup({ reference, x, y, noteVersion, onClose,
           {notes?.length === 0 && <p className="text-sm">No notes on this verse.</p>}
           {notes?.map((note) => (
             <article key={note.id} className="border-b border-rule py-2 last:border-b-0">
-              <h3 className="text-sm font-medium">{note.title || 'Untitled note'}</h3>
+              {note.title?.trim() && <h3 className="text-sm font-medium">{note.title}</h3>}
               <p className="text-xs text-muted">{(note.scriptureAssociations || [note.reference]).filter(Boolean).join(' · ')}</p>
               {note.quote && <blockquote className="my-1 border-l border-rule pl-2 text-sm">{note.quote}</blockquote>}
               <RichContent className="break-words text-sm" bibleModule={bibleModule} onVerseClick={onNavigate}>

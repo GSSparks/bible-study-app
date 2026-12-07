@@ -85,19 +85,20 @@ export default function PassageNotesList({
       {notes.map((note) => {
         const draft = drafts[note.id];
         const readOnly = isReadOnly(note);
-        const title = note.title || 'Untitled note';
+        const title = note.title?.trim();
+        const actionLabel = title || 'untitled note';
         return (
           <article key={note.id} className="space-y-2 border-b border-pageBorder px-4 py-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="break-words text-sm font-semibold">{title}</h3>
+                {title && <h3 className="break-words text-sm font-semibold">{title}</h3>}
                 <p className="text-xs text-pageMuted">{(note.scriptureAssociations || [note.reference]).filter(Boolean).join(' · ')}</p>
               </div>
               {!draft && !readOnly && <div className="flex gap-3 text-xs text-pageAccent">
-                <button type="button" onClick={() => setDraft(note)} aria-label={`Edit ${title}`}>Edit</button>
-                <button type="button" disabled={busy} aria-label={`Delete ${title}`}
+                <button type="button" onClick={() => setDraft(note)} aria-label={`Edit ${actionLabel}`}>Edit</button>
+                <button type="button" disabled={busy} aria-label={`Delete ${actionLabel}`}
                   onClick={() => {
-                    if (window.confirm(`Delete “${title}”?`)) run(() => api.deleteNote(note.id));
+                    if (window.confirm(title ? `Delete “${title}”?` : 'Delete this note?')) run(() => api.deleteNote(note.id));
                   }}>Delete</button>
               </div>}
             </div>
