@@ -16,7 +16,13 @@ export default function PassageNotesList({
   const matches = result?.reference === reference ? result.notes : [];
 
   useEffect(() => {
-    if (!reference || !isLoggedIn) return;
+    if (!isLoggedIn) {
+      setResult(null);
+      setDrafts({});
+      setError(null);
+      return;
+    }
+    if (!reference) return;
     let active = true;
     api.getScriptureNotes(reference, { details: true }).then(
       (notes) => { if (active) setResult({ reference, notes }); },
@@ -95,6 +101,7 @@ export default function PassageNotesList({
                   }}>Delete</button>
               </div>}
             </div>
+            {note.quote && <blockquote className="border-l border-pageBorder pl-2 text-sm text-pageMuted">{note.quote}</blockquote>}
             {note.invalidScriptureTags?.length > 0 && <p className="text-xs text-red-700">
               Unrecognized Scripture tags · {note.invalidScriptureTags.join(', ')}
             </p>}

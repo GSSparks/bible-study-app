@@ -6,7 +6,7 @@ const parser = new bcv_parser(english);
 const SCRIPTURE_TAG = /\[\[([^\[\]\r\n]*)\]\](?![\[(])/g;
 
 function validScripture(reference) {
-  const parsed = /\d/.test(reference) ? parser.parse(reference).osis_and_indices() : [];
+  const parsed = reference.length <= 500 && /\d/.test(reference) ? parser.parse(reference).osis_and_indices() : [];
   if (parsed.length !== 1 || parsed[0].indices[0] !== 0 ||
       parsed[0].indices[1] !== reference.length || !parsed[0].osis || parsed[0].osis.includes(',')) return false;
   const end = reference.match(/[-–—]\s*((?:[1-3]\s*)?[\p{L}. ]+\s+)?(\d+)(?::(\d+))?$/u);

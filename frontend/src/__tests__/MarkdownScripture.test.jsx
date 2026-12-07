@@ -27,6 +27,13 @@ describe('Markdown Scripture notes', () => {
         data = { ...JSON.parse(options.body), id: 'new-' + ++creates };
         notes.push(data);
       }
+      if (url === '/api/notes/a' && options.method === 'PUT') {
+        Object.assign(notes[0], JSON.parse(options.body));
+        data = notes[0];
+      }
+      if (url === '/api/notes/b' && options.method === 'DELETE') {
+        notes.splice(notes.findIndex((note) => note.id === 'b'), 1);
+      }
       return { ok: true, status: 200, json: async () => data };
     });
     try {
@@ -39,10 +46,19 @@ describe('Markdown Scripture notes', () => {
       await act(() => api.createNote({ reference: 'John 3:16', body: 'From another editor' }));
       expect(await screen.findByText('From another editor')).toBeVisible();
       expect(screen.getByDisplayValue('Unsaved title')).toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+      expect(await screen.findByRole('heading', { name: 'Unsaved title' })).toBeVisible();
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      try {
+        fireEvent.click(screen.getByRole('button', { name: 'Delete Second note' }));
+        await waitFor(() => expect(screen.queryByText('Second body')).not.toBeInTheDocument());
+      } finally {
+        confirm.mockRestore();
+      }
+      fireEvent.click(screen.getByRole('button', { name: 'New Note' }));
+      await waitFor(() => expect(screen.getByText('3 notes')).toBeVisible());
       fireEvent.click(screen.getByRole('button', { name: 'New Note' }));
       await waitFor(() => expect(screen.getByText('4 notes')).toBeVisible());
-      fireEvent.click(screen.getByRole('button', { name: 'New Note' }));
-      await waitFor(() => expect(screen.getByText('5 notes')).toBeVisible());
       expect(creates).toBe(3);
     } finally {
       fetch.mockRestore();

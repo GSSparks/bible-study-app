@@ -37,7 +37,7 @@ export function toOsis(humanReference) {
 
 export function parseExplicitScripture(reference) {
   const input = reference.trim();
-  if (!/\d/.test(input)) return null;
+  if (input.length > 500 || !/\d/.test(input)) return null;
   const matches = bcv.parse(input).osis_and_indices();
   if (matches.length !== 1 || matches[0].indices[0] !== 0 ||
       matches[0].indices[1] !== input.length) return null;
