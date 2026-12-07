@@ -19,7 +19,8 @@ import CursusView from './CursusView.jsx';
 import LoginModal from './LoginModal.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
 import UserMenu from './UserMenu.jsx';
-import { api } from '../api/client.js';
+import { api, subscribeToScriptureWarnings } from '../api/client.js';
+import { ScriptureNavigationContext } from './ScriptureNavigationContext.js';
 import { applyFont, applyCustomThemeColors, clearCustomThemeColors } from '../utils/themes.js';
 
 const NAV_GROUPS = [
@@ -72,6 +73,8 @@ export default function AppShell({ auth }) {
 
   const lastScriptoriumPath = useRef(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [scriptureWarnings, setScriptureWarnings] = useState([]);
+  useEffect(() => subscribeToScriptureWarnings((event) => setScriptureWarnings(event.detail)), []);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
   const [biblePanelOpen, setBiblePanelOpen] = useState(false);
@@ -273,7 +276,14 @@ export default function AppShell({ auth }) {
   const activeItem = allItems.find((item) => item.key === activeView) || allItems[0];
 
   return (
+    <ScriptureNavigationContext.Provider value={{ bibleModule: defaultBibleModule, onNavigate: openBiblePanel }}>
     <div className="flex min-h-0 bg-ink text-parchment" style={{ height: '100dvh' }}>
+      {auth.user && scriptureWarnings.length > 0 && (
+        <div role="status" className="fixed inset-x-3 top-3 z-[100] mx-auto flex max-w-md items-start gap-3 rounded border border-brass bg-ink p-3 text-sm shadow">
+          <p className="min-w-0 flex-1 break-words">Note saved. Unrecognized Scripture tags · {scriptureWarnings.join(', ')}</p>
+          <button type="button" onClick={() => setScriptureWarnings([])}>Dismiss</button>
+        </div>
+      )}
       {/* Mobile backdrop */}
       {drawerOpen && (
         <div
@@ -534,5 +544,6 @@ export default function AppShell({ auth }) {
       {showLoginModal && <LoginModal onClose={() => setShowLoginModal(false)} onLogin={auth.login} />}
       {showChangePasswordModal && <ChangePasswordModal onClose={() => setShowChangePasswordModal(false)} />}
     </div>
+    </ScriptureNavigationContext.Provider>
   );
 }

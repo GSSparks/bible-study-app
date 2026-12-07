@@ -10,6 +10,7 @@ import {
   importPersonalCommentaryFromMarkdown,
 } from '../services/personalModuleService.js';
 import { requireLogin } from '../middleware/auth.js';
+import { withScriptureWarnings } from '../services/markdownScripture.js';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } });
 
@@ -66,8 +67,7 @@ personalModulesRouter.post('/import', upload.single('file'), async (req, res, ne
   try {
     if (!req.file) return res.status(400).json({ error: 'No file provided' });
     const markdown = req.file.buffer.toString('utf8');
-    const imported = await importPersonalCommentaryFromMarkdown(markdown, req.user.id);
-    res.json({ imported });
+    res.json(await importPersonalCommentaryFromMarkdown(markdown, req.user.id));
   } catch (err) {
     next(err);
   }
@@ -95,7 +95,7 @@ personalModulesRouter.get('/commentary-entry', async (req, res, next) => {
     if (!reference) return res.status(400).json({ error: 'reference is required' });
     const entry = await getPersonalCommentaryEntry(reference, req.user.id);
     if (!entry) return res.status(204).end();
-    res.json(entry);
+    res.json(withScriptureWarnings(entry));
   } catch (err) {
     next(err);
   }
@@ -113,7 +113,7 @@ personalModulesRouter.put('/commentary-entry', async (req, res, next) => {
       bodyMd,
       userId: req.user.id,
     });
-    res.json(entry);
+    res.json(withScriptureWarnings(entry));
   } catch (err) {
     next(err);
   }

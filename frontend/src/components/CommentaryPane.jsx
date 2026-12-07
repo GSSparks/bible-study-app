@@ -448,6 +448,8 @@ export default function CommentaryPane({
 
       {verseNoteRef && (
         <VerseCommentaryEditor
+          bibleModule={bibleModule}
+          onNavigate={onNavigate}
           reference={verseNoteRef.reference}
           initialQuote={verseNoteRef.initialQuote}
           x={verseNoteRef.x}
@@ -467,6 +469,8 @@ export default function CommentaryPane({
 
       {isLoggedIn && verseNotes && (
         <VerseNotesPopup
+          bibleModule={bibleModule}
+          onNavigate={onNavigate}
           key={verseNotes.reference}
           {...verseNotes}
           noteVersion={noteVersion}

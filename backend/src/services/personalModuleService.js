@@ -1,6 +1,7 @@
 import { marked } from 'marked';
 import { prisma } from '../db/prisma.js';
 import { toOsis, splitOsisSequence } from './referenceParser.js';
+import { getMarkdownScripture } from './markdownScripture.js';
 
 /**
  * Personal modules are how saved word studies and text-connected
@@ -261,6 +262,7 @@ export async function importPersonalCommentaryFromMarkdown(markdown, userId) {
   if (current) sections.push(current);
 
   let imported = 0;
+  const invalidScriptureTags = new Set();
   for (const s of sections) {
     const bodyMd = s.bodyLines.join('\n').trim();
     if (!bodyMd) continue;
@@ -271,9 +273,10 @@ export async function importPersonalCommentaryFromMarkdown(markdown, userId) {
       bodyMd,
       userId,
     });
+    for (const tag of getMarkdownScripture(bodyMd).invalid) invalidScriptureTags.add(tag);
     imported++;
   }
-  return imported;
+  return invalidScriptureTags.size ? { imported, invalidScriptureTags: [...invalidScriptureTags] } : { imported };
 }
 
 /** COMMENTARY-type: every personal commentary note whose reference

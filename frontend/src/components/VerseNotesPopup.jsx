@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import RichContent from './RichContent.jsx';
 import { api } from '../api/client.js';
 
-export default function VerseNotesPopup({ reference, x, y, noteVersion, onClose, onEditCommentary }) {
+export default function VerseNotesPopup({ reference, x, y, noteVersion, onClose, onEditCommentary, bibleModule, onNavigate }) {
   const [notes, setNotes] = useState(null);
   const [error, setError] = useState(null);
 
@@ -47,11 +46,11 @@ export default function VerseNotesPopup({ reference, x, y, noteVersion, onClose,
           {notes?.map((note) => (
             <article key={note.id} className="border-b border-rule py-2 last:border-b-0">
               <h3 className="text-sm font-medium">{note.title || 'Untitled note'}</h3>
-              <p className="text-xs text-muted">{note.reference}</p>
+              <p className="text-xs text-muted">{(note.scriptureAssociations || [note.reference]).filter(Boolean).join(' · ')}</p>
               {note.quote && <blockquote className="my-1 border-l border-rule pl-2 text-sm">{note.quote}</blockquote>}
-              <div className="break-words text-sm">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{note.body}</ReactMarkdown>
-              </div>
+              <RichContent className="break-words text-sm" bibleModule={bibleModule} onVerseClick={onNavigate}>
+                {note.body}
+              </RichContent>
             </article>
           ))}
         </div>

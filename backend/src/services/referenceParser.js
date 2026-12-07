@@ -35,6 +35,23 @@ export function toOsis(humanReference) {
   return osis || null;
 }
 
+export function parseExplicitScripture(reference) {
+  const input = reference.trim();
+  if (!/\d/.test(input)) return null;
+  const matches = bcv.parse(input).osis_and_indices();
+  if (matches.length !== 1 || matches[0].indices[0] !== 0 ||
+      matches[0].indices[1] !== input.length) return null;
+  const osis = matches[0].osis;
+  if (!osis || osis.includes(',')) return null;
+  const end = input.match(/[-–—]\s*((?:[1-3]\s*)?[\p{L}. ]+\s+)?(\d+)(?::(\d+))?$/u);
+  if (end) {
+    const [, chapter, verse] = osis.split('-').at(-1).split('.');
+    if (end[3] ? Number(chapter) !== Number(end[2]) || Number(verse) !== Number(end[3])
+      : Number(input.slice(0, end.index).includes(':') && !end[1] ? verse : chapter) !== Number(end[2])) return null;
+  }
+  return osis;
+}
+
 /**
  * Splits a (possibly comma-separated) OSIS string into its component
  * items, e.g. "John.3.16-John.3.18,Rom.8.28" -> ["John.3.16-John.3.18", "Rom.8.28"].

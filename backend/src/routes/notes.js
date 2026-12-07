@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../db/prisma.js';
 import { requireLogin } from '../middleware/auth.js';
 import { findScriptureNotes } from '../services/scriptureNoteService.js';
+import { withScriptureWarnings } from '../services/markdownScripture.js';
 
 export const notesRouter = Router();
 
@@ -59,7 +60,7 @@ notesRouter.post('/', async (req, res, next) => {
     const isHighlight = Array.isArray(tags) && (tags.includes('book-highlight') || tags.includes('pdf-highlight'));
     if (!isHighlight && !body) return res.status(400).json({ error: 'body is required' });
     res.status(201).json(
-      await prisma.note.create({
+      withScriptureWarnings(await prisma.note.create({
         data: {
           userId: req.user.id,
           title: title || null,
@@ -70,7 +71,7 @@ notesRouter.post('/', async (req, res, next) => {
           tags,
           fromAssistant,
         },
-      })
+      }))
     );
   } catch (err) {
     next(err);
@@ -192,7 +193,7 @@ notesRouter.put('/:id', async (req, res, next) => {
     if (reference !== undefined) data.reference = reference;
     if (module !== undefined) data.module = module;
     if (quote !== undefined) data.quote = quote;
-    res.json(await prisma.note.update({ where: { id: req.params.id }, data }));
+    res.json(withScriptureWarnings(await prisma.note.update({ where: { id: req.params.id }, data })));
   } catch (err) {
     next(err);
   }

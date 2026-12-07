@@ -4,7 +4,7 @@ import '@uiw/react-markdown-preview/markdown.css';
 import { rehypeVerseRefs } from '../utils/rehypeVerseRefs.js';
 import VerseHoverCard from './VerseHoverCard.jsx';
 
-export default function RichContent({ children, className = '', colorMode = 'dark', onVerseClick, onNavigate, bibleModule }) {
+export default function RichContent({ children, className = '', colorMode = 'dark', onVerseClick, onNavigate, bibleModule, tagsOnly = false }) {
   const [hovered, setHovered] = useState(null); // { ref, rect }
   const closeTimer = useRef(null);
 
@@ -46,12 +46,15 @@ export default function RichContent({ children, className = '', colorMode = 'dar
         data-color-mode={colorMode}
         className={className}
         onClick={onVerseClick ? handleClick : undefined}
+        onKeyDown={onVerseClick ? (event) => {
+          if (event.key === 'Enter' && event.target.matches('.verse-ref')) handleClick(event);
+        } : undefined}
         onMouseOver={bibleModule ? handleMouseOver : undefined}
         onMouseLeave={bibleModule ? scheduleClose : undefined}
       >
         <MDEditor.Markdown
           source={children}
-          rehypePlugins={wantRefs ? [[rehypeVerseRefs]] : []}
+          rehypePlugins={[[rehypeVerseRefs, { tagsOnly: tagsOnly || !wantRefs, interactive: Boolean(onVerseClick) }]]}
           components={{
             a: ({ href, children: linkChildren, ...props }) => {
               const isExternal = /^https?:\/\//.test(href || '');

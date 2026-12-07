@@ -1,10 +1,14 @@
-import Markdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { useContext } from 'react';
+import RichContent from './RichContent.jsx';
+import { ScriptureNavigationContext } from './ScriptureNavigationContext.js';
 
 export default function MarkdownContent({ children, className = '' }) {
+  const navigation = useContext(ScriptureNavigationContext);
   return (
-    <div className={`markdown-body ${className}`.trim()}>
-      <Markdown remarkPlugins={[remarkGfm]}>{children}</Markdown>
-    </div>
+    <RichContent className={`markdown-body ${className}`.trim()} tagsOnly
+      colorMode={className.includes('markdown-body-page') ? 'light' : 'dark'}
+      onVerseClick={navigation?.onNavigate} bibleModule={navigation?.bibleModule}>
+      {children}
+    </RichContent>
   );
 }
