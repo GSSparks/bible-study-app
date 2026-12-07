@@ -1,17 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MDEditor from '@uiw/react-md-editor';
 import { ChevronDown, Plus, Save, Trash2, Download } from 'lucide-react';
-import { api, getNoteVersion, subscribeToNoteChanges } from '../api/client.js';
+import PassageNotesList from './PassageNotesList.jsx';
+import { api } from '../api/client.js';
 import '@uiw/react-md-editor/markdown-editor.css';
 import '@uiw/react-markdown-preview/markdown.css';
 
 const DEBOUNCE_MS = 2000;
 
-export default function CellNotePane({ isLoggedIn = false, focusedReference = null }) {
+export default function CellNotePane({ isLoggedIn = false, focusedReference = null, bibleModule, onNavigate }) {
   const [generalNotes, setGeneralNotes] = useState([]);
-  const [passageNotes, setPassageNotes] = useState([]);
-  const [matchedNotes, setMatchedNotes] = useState([]);
-  const noteVersion = useSyncExternalStore(subscribeToNoteChanges, getNoteVersion);
   const [loading, setLoading] = useState(false);
 
   const [mode, setMode] = useState('notes'); // 'notes' | 'passage'
@@ -31,8 +29,6 @@ export default function CellNotePane({ isLoggedIn = false, focusedReference = nu
   const bodyRef = useRef('');
   const dirtyRef = useRef(false);
   const debounceTimer = useRef(null);
-  const lastGeneralIdRef = useRef(null);
-  const lastPassageIdRef = useRef(null);
 
   // ── Data loading ───────────────────────────────────────────────────────────
 
@@ -45,11 +41,6 @@ export default function CellNotePane({ isLoggedIn = false, focusedReference = nu
         all
           .filter((n) => !n.reference && !(n.tags || []).includes('personal-commentary') && !n.fromAssistant)
           .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
-      );
-      setPassageNotes(
-        all
-          .filter((n) => (n.tags || []).includes('personal-commentary') && n.reference)
-          .sort((a, b) => (a.reference || '').localeCompare(b.reference || ''))
       );
     } catch (e) {
       setError(e.message);
@@ -95,51 +86,11 @@ export default function CellNotePane({ isLoggedIn = false, focusedReference = nu
   function selectNote(id) {
     if (id === selectedId) return;
     flushIfDirty();
-    const note = [...matchedNotes, ...generalNotes, ...passageNotes].find((n) => n.id === id);
+    const note = generalNotes.find((n) => n.id === id);
     if (note) applyNote(note);
   }
 
   // ── Mode switching ─────────────────────────────────────────────────────────
-
-  function handleModeSwitch(newMode) {
-    if (newMode === mode) return;
-    flushIfDirty();
-    // Remember what was open before switching away
-    if (mode === 'notes') lastGeneralIdRef.current = selectedIdRef.current;
-    if (mode === 'passage') lastPassageIdRef.current = selectedIdRef.current;
-    setMode(newMode);
-    if (newMode === 'passage') {
-      // Prefer the note for the current passage; fall back to last selected passage note
-      const byRef = focusedReference ? passageNotes.find((n) => n.reference === focusedReference) : null;
-      const byLast = lastPassageIdRef.current ? passageNotes.find((n) => n.id === lastPassageIdRef.current) : null;
-      const target = byRef || byLast;
-      target ? applyNote(target) : clearNote();
-    } else {
-      // Restore the last open general note, or fall back to most recent
-      const byLast = lastGeneralIdRef.current ? generalNotes.find((n) => n.id === lastGeneralIdRef.current) : null;
-      const target = byLast || (generalNotes.length > 0 ? generalNotes[0] : null);
-      target ? applyNote(target) : clearNote();
-    }
-  }
-
-  // Auto-switch passage note when focusedReference changes (passage mode only, no unsaved changes)
-  useEffect(() => {
-    if (mode !== 'passage' || !focusedReference || !isLoggedIn) {
-      setMatchedNotes([]);
-      return;
-    }
-    let cancelled = false;
-    api.getScriptureNotes(focusedReference, { details: true }).then((matches) => {
-      if (cancelled) return;
-      setMatchedNotes(matches);
-      if (dirtyRef.current) return; // don't interrupt mid-edit
-      const match = matches.find((n) => n.id === selectedIdRef.current) || matches[0];
-      if (match && match.id !== selectedIdRef.current) applyNote(match);
-      else if (!match && selectedIdRef.current) clearNote();
-    }).catch((error) => { if (!cancelled) setError(error.message); });
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusedReference, mode, isLoggedIn, noteVersion]);
 
   // ── Unmount flush ──────────────────────────────────────────────────────────
 
@@ -177,7 +128,6 @@ export default function CellNotePane({ isLoggedIn = false, focusedReference = nu
       dirtyRef.current = false;
       setDirty(false);
       setGeneralNotes((prev) => prev.some((n) => n.id === noteId) ? prev.map((n) => n.id === noteId ? { ...n, ...updated } : n) : prev);
-      setPassageNotes((prev) => prev.some((n) => n.id === noteId) ? prev.map((n) => n.id === noteId ? { ...n, ...updated } : n) : prev);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -218,21 +168,8 @@ export default function CellNotePane({ isLoggedIn = false, focusedReference = nu
   async function createNote() {
     if (!isLoggedIn) return;
     try {
-      let created;
-      if (mode === 'passage' && focusedReference) {
-        const existing = passageNotes.find((n) => n.reference === focusedReference);
-        if (existing) { applyNote(existing); return; }
-        created = await api.createNote({
-          reference: focusedReference,
-          title: `Note on ${focusedReference}`,
-          body: ' ',
-          tags: ['personal-commentary'],
-        });
-        setPassageNotes((prev) => [created, ...prev].sort((a, b) => (a.reference || '').localeCompare(b.reference || '')));
-      } else {
-        created = await api.createNote({ title: null, body: ' ' });
-        setGeneralNotes((prev) => [created, ...prev]);
-      }
+      const created = await api.createNote({ title: null, body: ' ' });
+      setGeneralNotes((prev) => [created, ...prev]);
       applyNote(created);
       setSelectorOpen(false);
     } catch (e) {
@@ -243,7 +180,6 @@ export default function CellNotePane({ isLoggedIn = false, focusedReference = nu
   async function deleteNote(id) {
     if (id === selectedId) clearNote();
     setGeneralNotes((prev) => prev.filter((n) => n.id !== id));
-    setPassageNotes((prev) => prev.filter((n) => n.id !== id));
     try {
       await api.deleteNote(id);
     } catch (e) {
@@ -265,27 +201,19 @@ export default function CellNotePane({ isLoggedIn = false, focusedReference = nu
 
   // ── Filtered list for selector ─────────────────────────────────────────────
 
-  const activeNotes = useMemo(() => mode === 'passage'
-    ? [...matchedNotes, ...passageNotes.filter((note) => !matchedNotes.some((match) => match.id === note.id))]
-    : generalNotes, [mode, matchedNotes, passageNotes, generalNotes]);
-
   const filteredNotes = useMemo(() => {
     const q = search.toLowerCase();
-    if (!q) return activeNotes;
-    return activeNotes.filter((n) => {
+    if (!q) return generalNotes;
+    return generalNotes.filter((n) => {
       const ref = (n.reference || '').toLowerCase();
       const t = (n.title || '').toLowerCase();
       const b = (n.body || '').toLowerCase();
       return ref.includes(q) || t.includes(q) || b.includes(q);
     });
-  }, [activeNotes, search]);
+  }, [generalNotes, search]);
 
-  const selectedNote = activeNotes.find((n) => n.id === selectedId);
-  const selectorLabel = selectedNote
-    ? (mode === 'passage'
-        ? selectedNote.reference || selectedNote.title || 'Untitled'
-        : selectedNote.title || 'Untitled')
-    : (mode === 'passage' ? 'Select passage note…' : 'Select note…');
+  const selectedNote = generalNotes.find((n) => n.id === selectedId);
+  const selectorLabel = selectedNote ? selectedNote.title || 'Untitled' : 'Select note…';
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
@@ -298,19 +226,20 @@ export default function CellNotePane({ isLoggedIn = false, focusedReference = nu
         {/* Mode toggle */}
         <div className="flex shrink-0 overflow-hidden rounded border border-rule text-xs">
           <button
-            onClick={() => handleModeSwitch('notes')}
+            onClick={() => setMode('notes')}
             className={`px-2.5 py-1 transition-colors ${mode === 'notes' ? 'bg-brass/20 text-brass' : 'text-muted hover:text-parchment'}`}
           >
             Notes
           </button>
           <button
-            onClick={() => handleModeSwitch('passage')}
+            onClick={() => setMode('passage')}
             className={`border-l border-rule px-2.5 py-1 transition-colors ${mode === 'passage' ? 'bg-brass/20 text-brass' : 'text-muted hover:text-parchment'}`}
           >
             Passage
           </button>
         </div>
 
+        {mode === 'notes' && <>
         {/* Searchable note selector */}
         <div className="relative min-w-0 flex-1" ref={selectorRef}>
           <button
@@ -350,14 +279,9 @@ export default function CellNotePane({ isLoggedIn = false, focusedReference = nu
                   >
                     <div className="min-w-0 flex-1">
                       <p className={`truncate text-xs font-medium ${selectedId === n.id ? 'text-brass' : 'text-parchment/90'}`}>
-                        {mode === 'passage' ? (n.reference || 'No reference') : (n.title || 'Untitled')}
+                        {n.title || 'Untitled'}
                       </p>
-                      {mode === 'passage' && n.title && n.title !== `Note on ${n.reference}` && (
-                        <p className="truncate text-micro text-muted">{n.title}</p>
-                      )}
-                      {mode === 'notes' && (
-                        <p className="truncate text-micro text-muted">{n.body?.slice(0, 60) || 'Empty'}</p>
-                      )}
+                      <p className="truncate text-micro text-muted">{n.body?.slice(0, 60) || 'Empty'}</p>
                     </div>
                     <button
                       onClick={(e) => { e.stopPropagation(); deleteNote(n.id); }}
@@ -395,15 +319,21 @@ export default function CellNotePane({ isLoggedIn = false, focusedReference = nu
         </button>
         <button
           onClick={createNote}
-          title={mode === 'passage' && focusedReference ? `New note for ${focusedReference}` : 'New note'}
+          title="New note"
           className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:text-brass"
         >
           <Plus size={14} />
         </button>
+        </>}
+      </div>
+
+      <div className={mode === 'passage' ? 'min-h-0 flex-1' : 'hidden'}>
+        <PassageNotesList reference={focusedReference} isLoggedIn={isLoggedIn}
+          bibleModule={bibleModule} onNavigate={onNavigate} />
       </div>
 
       {/* Title row for selected note */}
-      {selectedId && (
+      {mode === 'notes' && selectedId && (
         <div className="shrink-0 border-b border-rule bg-ink px-3 py-1.5">
           <input
             value={title}
@@ -415,7 +345,7 @@ export default function CellNotePane({ isLoggedIn = false, focusedReference = nu
       )}
 
       {/* Body */}
-      <div className="relative min-h-0 flex-1 overflow-hidden bg-page text-pageText">
+      <div className={mode === 'notes' ? 'relative min-h-0 flex-1 overflow-hidden bg-page text-pageText' : 'hidden'}>
         <div className="h-full min-h-0" data-color-mode="light">
           {error && <p className="absolute left-4 top-2 z-10 text-sm text-red-600">{error}</p>}
 
@@ -426,9 +356,7 @@ export default function CellNotePane({ isLoggedIn = false, focusedReference = nu
                 onClick={createNote}
                 className="rounded border border-rule bg-ink px-3 py-1.5 text-xs text-parchment hover:bg-panel"
               >
-                {mode === 'passage' && focusedReference
-                  ? `Create note for ${focusedReference}`
-                  : 'Create a note'}
+                Create a note
               </button>
             </div>
           )}
