@@ -504,6 +504,7 @@ export default function AppShell({ auth }) {
       </div>
 
       <BiblePanel
+        isLoggedIn={Boolean(auth.user)}
         open={biblePanelOpen}
         onClose={() => setBiblePanelOpen(false)}
         pendingOpen={pendingBiblePanel}

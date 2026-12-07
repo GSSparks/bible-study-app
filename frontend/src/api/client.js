@@ -1,5 +1,17 @@
 const BASE = '/api';
 
+const noteChange = new EventTarget();
+let noteVersion = 0;
+
+export function subscribeToNoteChanges(listener) {
+  noteChange.addEventListener('change', listener);
+  return () => noteChange.removeEventListener('change', listener);
+}
+
+export function getNoteVersion() {
+  return noteVersion;
+}
+
 async function request(path, options = {}) {
   const isFormData = options.body instanceof FormData;
   const res = await fetch(`${BASE}${path}`, {
@@ -14,6 +26,13 @@ async function request(path, options = {}) {
   }
   if (res.status === 204) return null;
   return res.json();
+}
+
+async function writeNote(path, options) {
+  const result = await request(path, options);
+  noteVersion += 1;
+  noteChange.dispatchEvent(new Event('change'));
+  return result;
 }
 
 export const api = {
@@ -54,9 +73,11 @@ export const api = {
     return request(`/notes${qs ? `?${qs}` : ''}`);
   },
   getNote: (id) => request(`/notes/${id}`),
-  createNote: (note) => request('/notes', { method: 'POST', body: JSON.stringify(note) }),
-  updateNote: (id, patch) => request(`/notes/${id}`, { method: 'PUT', body: JSON.stringify(patch) }),
-  deleteNote: (id) => request(`/notes/${id}`, { method: 'DELETE' }),
+  getScriptureNotes: (reference, { details = false } = {}) =>
+    request(`/notes/scripture?${new URLSearchParams(details ? { reference, details: 'true' } : { reference })}`),
+  createNote: (note) => writeNote('/notes', { method: 'POST', body: JSON.stringify(note) }),
+  updateNote: (id, patch) => writeNote(`/notes/${id}`, { method: 'PUT', body: JSON.stringify(patch) }),
+  deleteNote: (id) => writeNote(`/notes/${id}`, { method: 'DELETE' }),
   listHighlights: ({ reference, prefix } = {}) => {
     const params = new URLSearchParams();
     if (reference) params.set('reference', reference);
@@ -143,20 +164,17 @@ export const api = {
   request(`/personal-modules/commentary-refs?${new URLSearchParams({ prefix })}`),
   getCommentaryEntry: (reference) => request(`/personal-modules/commentary-entry?reference=${encodeURIComponent(reference)}`),
   saveCommentaryNote: ({ reference, title, bodyMd }) =>
-    request('/personal-modules/commentary-entry', { method: 'PUT', body: JSON.stringify({ reference, title, bodyMd }) }),
+    writeNote('/personal-modules/commentary-entry', { method: 'PUT', body: JSON.stringify({ reference, title, bodyMd }) }),
   listAllCommentaryEntries: () => request('/personal-modules/entries'),
   exportCommentary: async () => {
     const res = await fetch('/api/personal-modules/export');
     if (!res.ok) throw new Error('Export failed');
     return res.blob();
   },
-  importCommentary: async (file) => {
+  importCommentary: (file) => {
     const form = new FormData();
     form.append('file', file);
-    const res = await fetch('/api/personal-modules/import', { method: 'POST', body: form });
-    const body = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(body?.error || res.statusText || 'Import failed');
-    return body;
+    return writeNote('/personal-modules/import', { method: 'POST', body: form });
   },
 
   // User profiles

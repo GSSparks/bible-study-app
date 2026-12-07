@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { getApp, createAuthAgent, bootstrapTestAdmin } from './helpers.js';
+import { getApp, createAuthAgent, bootstrapTestAdmin, createTestUser, loginAs } from './helpers.js';
 
 describe('Notes routes', () => {
   let app;
@@ -27,6 +27,51 @@ describe('Notes routes', () => {
 
   describe('Authenticated CRUD', () => {
     let noteId;
+
+    it('tracks private verse associations across note types, ranges, updates and deletes', async () => {
+      agent = createAuthAgent(app);
+      await bootstrapTestAdmin(agent);
+      const chapter = () => agent.get('/api/notes/scripture').query({ reference: 'Jn 3' }).expect(200);
+      const verse = () => agent.get('/api/notes/scripture').query({ reference: 'John 3:16' }).expect(200);
+      const note = await agent.post('/api/notes').send({ reference: 'John.3.16', body: 'Quick note' }).expect(201);
+      const range = await agent.post('/api/notes').send({ reference: 'John 3:15-17', module: 'KJV', body: 'Passage note' }).expect(201);
+      await agent.post('/api/notes').send({ body: 'John 3:16 in the note body' }).expect(201);
+      await agent.post('/api/notes').send({ reference: 'book:John', body: 'Book note' }).expect(201);
+      expect((await chapter()).body).toEqual({ 15: 1, 16: 2, 17: 1 });
+      expect((await verse()).body.map((entry) => entry.id)).toEqual(expect.arrayContaining([note.body.id, range.body.id]));
+      const passage = await agent.get('/api/notes/scripture')
+        .query({ reference: 'John 3:16–18', details: 'true' }).expect(200);
+      expect(passage.body.map((entry) => entry.id).sort()).toEqual([note.body.id, range.body.id].sort());
+      await createAuthAgent(app).get('/api/notes/scripture').query({ reference: 'John 3:16' }).expect(401);
+      await createTestUser(agent, { username: 'other-reader' });
+      const otherReader = createAuthAgent(app);
+      await loginAs(otherReader, 'other-reader', 'userpass123');
+      const privateNotes = await otherReader.get('/api/notes/scripture').query({ reference: 'John 3:16' }).expect(200);
+      expect(privateNotes.body).toEqual([]);
+      await agent.put(`/api/notes/${note.body.id}`).send({ body: 'Edited' }).expect(200);
+      expect((await chapter()).body[16]).toBe(2);
+      await agent.put(`/api/notes/${note.body.id}`).send({ reference: 'John 3:18' }).expect(200);
+      expect((await chapter()).body).toEqual({ 15: 1, 16: 1, 17: 1, 18: 1 });
+      await agent.delete(`/api/notes/${range.body.id}`).expect(204);
+      expect((await chapter()).body).toEqual({ 18: 1 });
+      expect((await verse()).body).toEqual([]);
+    });
+
+    it('includes imported commentary while keeping ordinary notes out of the commentary editor', async () => {
+      agent = createAuthAgent(app);
+      await bootstrapTestAdmin(agent);
+      await agent.post('/api/notes').send({ reference: 'John 3:16', body: 'Ordinary note' }).expect(201);
+      const entry = () => agent.get('/api/personal-modules/commentary-entry').query({ reference: 'John 3:16' });
+      await entry().expect(204);
+
+      await agent.post('/api/personal-modules/import')
+        .attach('file', Buffer.from('## John 3:16\n\nImported commentary'), 'commentary.md')
+        .expect(200, { imported: 1 });
+
+      expect((await entry().expect(200)).body).toMatchObject({ bodyMd: 'Imported commentary', tags: ['personal-commentary'] });
+      const response = await agent.get('/api/notes/scripture').query({ reference: 'John 3' }).expect(200);
+      expect(response.body).toEqual({ 16: 2 });
+    });
 
     it('POST /api/notes creates a note', async () => {
       agent = createAuthAgent(app);

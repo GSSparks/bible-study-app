@@ -339,6 +339,7 @@ function PaneShell({ col, row, shared, layoutOps, primaryBiblePaneId, isDragging
                     onStrongsClick={onStrongsClick}
                     onVerseRefClick={onVerseRefClick}
                     refreshNonce={commentaryRefreshNonce}
+                    isLoggedIn={Boolean(auth?.user)}
                   />
                 </div>
               ))}

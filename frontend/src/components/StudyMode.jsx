@@ -244,6 +244,7 @@ export default function StudyMode({ auth, onNavigateToLibrary, pendingBibleOpen,
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <MainLayout
+          isLoggedIn={Boolean(auth?.user)}
           bible={bible}
           commentary={commentary}
           dictionary={dictionary}

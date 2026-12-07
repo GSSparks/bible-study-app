@@ -8,7 +8,7 @@ import VerseDrawer from './VerseDrawer.jsx';
 import { useTabbedWindow } from '../hooks/useTabbedWindow.js';
 import { api } from '../api/client.js';
 
-export default function BiblePanel({ open, onClose, pendingOpen, onPendingConsumed, defaultBibleModule, onReferenceChange }) {
+export default function BiblePanel({ open, onClose, pendingOpen, onPendingConsumed, defaultBibleModule, onReferenceChange, isLoggedIn }) {
   const [reference, setReference] = useState('John 3:16');
   const [navHistory, setNavHistory] = useState({ entries: ['John 3:16'], index: 0 });
   const bible = useTabbedWindow([{ id: 'panel-0', module: '', title: 'Bible' }]);
@@ -123,6 +123,7 @@ export default function BiblePanel({ open, onClose, pendingOpen, onPendingConsum
           {bible.tabs.map((tab) => (
             <div key={tab.id} className={tab.id === bible.activeTabId ? 'h-full' : 'hidden'}>
               <ReaderPane
+                isLoggedIn={isLoggedIn}
                 module={tab.module}
                 reference={reference}
                 onNavigate={navigateTo}

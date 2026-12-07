@@ -106,6 +106,12 @@
   border-color: #C8BFA8 !important;
 }
 
+/* Keep the editing surface the same color as the surrounding note page. */
+.bg-page .w-md-editor {
+  --color-canvas-default: rgb(var(--color-page));
+  --md-editor-background-color: rgb(var(--color-page));
+}
+
 /* The wmde-markdown CSS sets background-color via a per-element CSS
    variable override, so parent-level overrides lose the specificity
    battle. Making it transparent here lets the parent's bg-page or

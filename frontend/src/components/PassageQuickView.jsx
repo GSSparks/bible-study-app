@@ -36,6 +36,7 @@ export default function PassageQuickView({
   resetKey,
   allowModuleSwitch = false,
   moduleType = 'BIBLE',
+  isLoggedIn,
   onFocusNote,
   onAskAiCompanionAbout,
   onAskAiCompanionPhraseStudy,
@@ -74,6 +75,7 @@ export default function PassageQuickView({
       )}
 
       <ReaderPane
+        isLoggedIn={isLoggedIn}
         module={module}
         reference={reference}
         onNavigate={setReference}

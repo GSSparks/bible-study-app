@@ -17,6 +17,13 @@ bcv.set_options({
   book_alone_strategy: 'full', // bare book name ("Psalms") -> the whole book
 });
 
+const bookOrder = bcv.translation_info().order;
+
+export function osisVerseOrder(point) {
+  const [book, chapter, verse] = point.split('.');
+  return bookOrder[book] * 1_000_000 + Number(chapter) * 1000 + Number(verse);
+}
+
 /**
  * Converts a human-typed reference into a verse-precise OSIS string.
  * Supports single verses, ranges, whole chapters, whole books, and

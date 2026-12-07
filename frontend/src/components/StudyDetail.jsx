@@ -343,6 +343,7 @@ export default function StudyDetail({ studyId, currentUserId, onBack, onOpenBuil
                 <div className="px-7 py-8">
                   <div className="max-w-2xl">
                     <ResourcesTabContent
+                      isLoggedIn={Boolean(currentUserId)}
                       study={study}
                       resources={resources}
                       activeLesson={activeLesson}
@@ -1657,7 +1658,7 @@ function ResourceCard({ resource, onClick, onRemove, isOwner }) {
   );
 }
 
-function ResourcesTabContent({ study, resources, activeLesson, isOwner, onResourcesChanged, onAskAiCompanionAbout, onAskAiCompanionPhraseStudy, onOpenBiblePanel, bibleModule }) {
+function ResourcesTabContent({ study, resources, activeLesson, isOwner, onResourcesChanged, onAskAiCompanionAbout, onAskAiCompanionPhraseStudy, onOpenBiblePanel, bibleModule, isLoggedIn }) {
   const [openResource, setOpenResource] = useState(null);
   const [openDocumentId, setOpenDocumentId] = useState(null);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -1780,6 +1781,7 @@ function ResourcesTabContent({ study, resources, activeLesson, isOwner, onResour
       )}
       {openResource && (
         <ResourceModal
+          isLoggedIn={isLoggedIn}
           resource={openResource}
           activeLesson={activeLesson}
           onClose={() => setOpenResource(null)}
@@ -2136,7 +2138,7 @@ function GenerateStudyModal({ studyId, nextOrder, onClose, onCreated }) {
   );
 }
 
-function ResourceModal({ resource, activeLesson, onClose, onAskAiCompanionAbout, onAskAiCompanionPhraseStudy, onOpenBiblePanel, bibleModule }) {
+function ResourceModal({ resource, activeLesson, onClose, onAskAiCompanionAbout, onAskAiCompanionPhraseStudy, onOpenBiblePanel, bibleModule, isLoggedIn }) {
   useEffect(() => {
     function onKey(e) { if (e.key === 'Escape') onClose(); }
     document.addEventListener('keydown', onKey);
@@ -2160,6 +2162,7 @@ function ResourceModal({ resource, activeLesson, onClose, onAskAiCompanionAbout,
     return (
       <div className="flex-1 overflow-hidden">
         <PassageQuickView
+          isLoggedIn={isLoggedIn}
           initialModule={resource.moduleCode}
           initialReference={activeLesson?.reference}
           resetKey={activeLesson?.id}

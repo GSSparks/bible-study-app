@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api/client.js';
+import useScriptureNotes from '../hooks/useScriptureNotes.js';
 import SelectableNoteRegion from './SelectableNoteRegion.jsx';
 import FootnotePopup from './FootnotePopup.jsx';
 import VerseHoverCard from './VerseHoverCard.jsx';
 import VerseCommentaryEditor from './VerseCommentaryEditor.jsx';
+import VerseNotesPopup from './VerseNotesPopup.jsx';
 
 const HIGHLIGHT_BG = {
   yellow: 'bg-amber-300/30',
@@ -32,15 +34,17 @@ function stripMarkdown(text) {
     .trim();
 }
 
-function NotePreviewCard({ reference, rect, onEdit, onMouseEnter, onMouseLeave }) {
-  const [entry, setEntry] = useState(null); // null = loading, false = not found
+function NotePreviewCard({ reference, rect, noteVersion, onOpen, onMouseEnter, onMouseLeave }) {
+  const [notes, setNotes] = useState(null);
 
   useEffect(() => {
-    setEntry(null);
-    api.getCommentaryEntry(reference)
-      .then((e) => setEntry(e || false))
-      .catch(() => setEntry(false));
-  }, [reference]);
+    let active = true;
+    setNotes(null);
+    api.getScriptureNotes(reference)
+      .then((entries) => { if (active) setNotes(entries); })
+      .catch(() => { if (active) setNotes([]); });
+    return () => { active = false; };
+  }, [reference, noteVersion]);
 
   const spaceBelow = window.innerHeight - rect.bottom;
   const above = spaceBelow < 200;
@@ -54,9 +58,7 @@ function NotePreviewCard({ reference, rect, onEdit, onMouseEnter, onMouseLeave }
       : { top: rect.bottom + 8 }),
   };
 
-  if (entry === false) return null;
-
-  const preview = entry ? stripMarkdown(entry.bodyMd || '').slice(0, 300) : null;
+  if (notes?.length === 0) return null;
 
   return createPortal(
     <div
@@ -66,22 +68,19 @@ function NotePreviewCard({ reference, rect, onEdit, onMouseEnter, onMouseLeave }
       onMouseLeave={onMouseLeave}
     >
       <p className="mb-1.5 font-mono text-xs text-brass">{reference}</p>
-      {entry === null ? (
+      {notes === null ? (
         <p className="text-xs text-muted">Loading…</p>
       ) : (
         <>
-          {entry.title && (
-            <p className="mb-1 text-sm font-medium text-parchment">{entry.title}</p>
-          )}
-          {preview && (
-            <p className="line-clamp-4 text-sm leading-relaxed text-parchment/80">
-              {preview}
-              {(entry.bodyMd || '').length > 300 && <span className="text-muted"> …</span>}
-            </p>
-          )}
+          {notes.slice(0, 3).map((note) => (
+            <div key={note.id} className="mb-2">
+              <p className="text-sm font-medium text-parchment">{note.title || 'Untitled note'}</p>
+              <p className="line-clamp-2 text-sm text-parchment/80">{stripMarkdown(note.body || '').slice(0, 300)}</p>
+            </div>
+          ))}
           <div className="mt-2.5 border-t border-rule/50 pt-2">
-            <button onClick={onEdit} className="text-xs text-muted hover:text-brass">
-              Edit →
+            <button onClick={onOpen} className="text-xs text-muted hover:text-brass">
+              View notes
             </button>
           </div>
         </>
@@ -120,6 +119,7 @@ export default function CommentaryPane({
   onStrongsClick,
   onNavigate,
   refreshNonce,
+  isLoggedIn,
 }) {
   const [verses, setVerses] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -130,7 +130,8 @@ export default function CommentaryPane({
   const [noteHoverCard, setNoteHoverCard] = useState(null); // { reference, rect }
   const noteHoverTimer = useRef(null);
   const [highlightMap, setHighlightMap] = useState(new Map());
-  const [noteMap, setNoteMap] = useState(new Map()); // verseRef → true
+  const [verseNotes, setVerseNotes] = useState(null);
+  const { countNotes, noteVersion } = useScriptureNotes(verses, isLoggedIn);
   const [phraseSelection, setPhraseSelection] = useState(null); // { text, x, y, verseRef, verseIndices }
   const [verseNoteRef, setVerseNoteRef] = useState(null); // { reference, x, y, initialQuote? }
   const verseRefs = useRef(new Map()); // verseKey → DOM element
@@ -142,7 +143,6 @@ export default function CommentaryPane({
     setError(null);
     setVerses([]);
     setHighlightMap(new Map());
-    setNoteMap(new Map());
 
     api
       .getPassage(module, reference)
@@ -154,19 +154,11 @@ export default function CommentaryPane({
         const v0 = loadedVerses[0];
         const prefix = `${v0.bibleBookShortTitle} ${v0.chapter}:`;
         try {
-          const [hls, notes, personalRefs] = await Promise.all([
-            api.listHighlights({ prefix }),
-            api.listNotes({ prefix }),
-            api.listPersonalCommentaryRefs(prefix),
-          ]);
+          const hls = await api.listHighlights({ prefix });
           if (cancelled) return;
           const hMap = new Map();
           for (const h of hls) hMap.set(h.reference, { id: h.id, color: h.color });
           setHighlightMap(hMap);
-          const nMap = new Map();
-          for (const n of notes) nMap.set(n.reference, true);
-          for (const ref of personalRefs) nMap.set(ref, true);
-          setNoteMap(nMap);
         } catch {} // non-fatal
       })
       .catch((err) => {
@@ -361,7 +353,8 @@ export default function CommentaryPane({
             const verseKey = `${v.chapter}-${v.verseNr}`;
             const verseRef = `${v.bibleBookShortTitle} ${v.chapter}:${parseInt(v.verseNr, 10)}`;
             const hlEntry = highlightMap.get(verseRef);
-            const hasNote = noteMap.has(verseRef);
+            const count = countNotes(v);
+            const noteLabel = `View ${count} ${count === 1 ? 'note' : 'notes'}`;
             return (
               <div
                 key={verseKey}
@@ -369,17 +362,26 @@ export default function CommentaryPane({
                 className={hlEntry ? `rounded-sm ${HIGHLIGHT_BG[hlEntry.color] ?? 'bg-amber-300/30'}` : undefined}
               >
                 <sup className="mr-1 text-xs text-pageAccent">{v.verseNr}</sup>
-                {hasNote && (
-                  <span
-                    className="mr-1 inline-block h-2 w-2 cursor-pointer rounded-full bg-brass align-middle hover:bg-brass/70"
-                    title="View note"
+                {count > 0 && (
+                  <button
+                    type="button"
+                    className="inline-flex h-5 w-5 items-center justify-center align-middle"
+                    aria-label={noteLabel}
+                    title={noteLabel}
                     onMouseEnter={(e) => {
                       cancelNoteHoverClose();
                       setNoteHoverCard({ reference: verseRef, rect: e.currentTarget.getBoundingClientRect() });
                     }}
                     onMouseLeave={scheduleNoteHoverClose}
-                    onClick={(e) => { e.stopPropagation(); setVerseNoteRef({ reference: verseRef, x: e.clientX, y: e.clientY + 8 }); }}
-                  />
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setNoteHoverCard(null);
+                      setVerseNotes({ reference: verseRef, x: rect.left, y: rect.bottom });
+                    }}
+                  >
+                    <span className="h-2 w-2 rounded-full bg-brass" />
+                  </button>
                 )}
                 <span dangerouslySetInnerHTML={{ __html: v.content }} />
               </div>
@@ -451,23 +453,6 @@ export default function CommentaryPane({
           x={verseNoteRef.x}
           y={verseNoteRef.y}
           onClose={() => setVerseNoteRef(null)}
-          onSaved={() => {
-            // Optimistic update so the dot appears immediately, then re-fetch
-            // to keep noteMap in sync if this pane refreshes for any other reason.
-            const ref = verseNoteRef.reference;
-            setNoteMap((prev) => new Map(prev).set(ref, true));
-            if (verses.length > 0) {
-              const v0 = verses[0];
-              const prefix = `${v0.bibleBookShortTitle} ${v0.chapter}:`;
-              api.listPersonalCommentaryRefs(prefix).then((personalRefs) => {
-                setNoteMap((prev) => {
-                  const next = new Map(prev);
-                  for (const r of personalRefs) next.set(r, true);
-                  return next;
-                });
-              }).catch(() => {});
-            }
-          }}
         />
       )}
 
@@ -480,12 +465,26 @@ export default function CommentaryPane({
         />
       )}
 
-      {noteHoverCard && (
+      {isLoggedIn && verseNotes && (
+        <VerseNotesPopup
+          key={verseNotes.reference}
+          {...verseNotes}
+          noteVersion={noteVersion}
+          onClose={() => setVerseNotes(null)}
+          onEditCommentary={() => {
+            setVerseNoteRef(verseNotes);
+            setVerseNotes(null);
+          }}
+        />
+      )}
+
+      {isLoggedIn && noteHoverCard && (
         <NotePreviewCard
           reference={noteHoverCard.reference}
           rect={noteHoverCard.rect}
-          onEdit={() => {
-            setVerseNoteRef({ reference: noteHoverCard.reference, x: noteHoverCard.rect.left, y: noteHoverCard.rect.bottom + 8 });
+          noteVersion={noteVersion}
+          onOpen={() => {
+            setVerseNotes({ reference: noteHoverCard.reference, x: noteHoverCard.rect.left, y: noteHoverCard.rect.bottom + 8 });
             setNoteHoverCard(null);
           }}
           onMouseEnter={cancelNoteHoverClose}
