@@ -31,7 +31,7 @@ The core Bible-text reading pane used throughout the application. It fetches ver
 
 - **Verse loading (non-focusMode)**: `api.getPassage(module, reference)` on every reference change. Single-chapter fetch; annotation load follows.
 - **Continuous reading (focusMode)**: On navigation to a new chapter, loads anchor ± 1 neighbor (3 total) via `loadSlotInPlace`. Chapter keys are tracked in `loadedSlotKeys` ref — if the reference changes to an already-loaded chapter, it simply scrolls to the anchor verse without a reload. IntersectionObserver sentinels at the top/bottom of the scroll container trigger lazy-loading of adjacent chapters as the user approaches the edges. `slotMetaRef` tracks the ordered list of loaded chapters; when the window exceeds 5 chapters the oldest is trimmed from `verses`, `highlightMap`, and group data. A scroll listener calls `onNavigate` whenever the chapter header closest to the viewport top changes, keeping `focusedReference` in sync.
-- **Annotation loading**: On verse load, fetches `api.listHighlights`, `api.listNotes` (for note count badge), and — when logged in — `api.listStudyGroupFindings` and `api.listStudyGroupHighlights` for the chapter prefix. Non-fatal; annotates optimistically.
+- **Annotation loading**: On verse load, fetches `api.listHighlights`, and — when logged in — `api.listStudyGroupFindings` and `api.listStudyGroupHighlights` for the chapter prefix. Non-fatal; annotates optimistically. Note indicator counts come from `useScriptureNotes` (not from `api.listNotes`) and auto-refresh on any note mutation via the note-change event bus.
 - **Verse segmentation**: `groupVerses()` groups contiguous verses into segments that share a header, inserting chapter headers and SWORD section titles between non-contiguous groups.
 - **Verse selection** (`selectedRange`): Clicking a verse superscript sets `anchor`/`focus` indices. Shift-click extends the range. A portal toolbar appears at the click point offering highlight swatches, note, share-finding, copy, and "Ask about this" buttons. Highlight operations are optimistic with real IDs backfilled.
 - **Phrase selection** (`phraseSelection`): `handleContentMouseUp` fires on text drag, reads `window.getSelection()`, strips xref/footnote marker characters via `extractCleanSelectionText`, and collects the Strong's keys of all `[data-strong]` words the selection overlaps. A separate portal toolbar offers highlight, note (with pre-filled quote), and phrase study buttons.
@@ -43,12 +43,14 @@ The core Bible-text reading pane used throughout the application. It fetches ver
 
 ## Dependencies
 
+- `useScriptureNotes` — provides `countNotes(verse)` and `noteVersion` for indicator badges and popup re-fetch
+- `VerseNotesPopup` — portal dialog showing all notes for a clicked verse
 - `SelectableNoteRegion` — wraps the verse text div to handle text selection + note popup
 - `VerseCommentaryEditor` — floating Markdown note editor anchored to a verse
 - `FootnotePopup` — positioned card for SWORD footnote text
 - `VerseHoverCard` — hover preview for cross-references
 - `ShareFindingModal` — share a verse finding to a Study group
-- `api.getPassage`, `api.listHighlights`, `api.listNotes`, `api.createHighlight`, `api.deleteHighlight`, `api.listStudyGroupFindings`, `api.listStudyGroupHighlights`, `api.getStrongsEntry`
+- `api.getPassage`, `api.listHighlights`, `api.createHighlight`, `api.deleteHighlight`, `api.listStudyGroupFindings`, `api.listStudyGroupHighlights`, `api.getStrongsEntry`
 - `parseVerseTokens`, `collectStrongsKeys` from `utils/parseInterlinear.js`
 - `annotateCodexRefs` from `utils/codexAnnotate.js`
 - `api.listCodexEntries`

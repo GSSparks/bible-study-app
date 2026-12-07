@@ -101,6 +101,7 @@ This wiki contains one summary file per source file in the repository. Each summ
 | `backend/src/services/scriptoriumService.js` | [backend-services/scriptoriumService.js.md](backend-services/scriptoriumService.js.md) |
 | `backend/src/services/studyService.js` | [backend-services/studyService.js.md](backend-services/studyService.js.md) |
 | `backend/src/services/swordService.js` | [backend-services/swordService.js.md](backend-services/swordService.js.md) |
+| `backend/src/services/scriptureNoteService.js` | [backend-services/scriptureNoteService.js.md](backend-services/scriptureNoteService.js.md) |
 | `backend/src/services/wallService.js` | [backend-services/wallService.js.md](backend-services/wallService.js.md) |
 
 ### Database
@@ -216,6 +217,7 @@ This wiki contains one summary file per source file in the repository. Each summ
 | File | Wiki |
 |---|---|
 | `frontend/src/components/CellNotePane.jsx` | [frontend-components/CellNotePane.jsx.md](frontend-components/CellNotePane.jsx.md) |
+| `frontend/src/components/VerseNotesPopup.jsx` | [frontend-components/VerseNotesPopup.jsx.md](frontend-components/VerseNotesPopup.jsx.md) |
 | `frontend/src/components/NotePanel.jsx` | [frontend-components/NotePanel.jsx.md](frontend-components/NotePanel.jsx.md) |
 | `frontend/src/components/NotesSidebar.jsx` | [frontend-components/NotesSidebar.jsx.md](frontend-components/NotesSidebar.jsx.md) |
 | `frontend/src/components/SelectionNotePopup.jsx` | [frontend-components/SelectionNotePopup.jsx.md](frontend-components/SelectionNotePopup.jsx.md) |
@@ -271,6 +273,7 @@ This wiki contains one summary file per source file in the repository. Each summ
 
 | File | Wiki |
 |---|---|
+| `frontend/src/hooks/useScriptureNotes.js` | [frontend-hooks/useScriptureNotes.js.md](frontend-hooks/useScriptureNotes.js.md) |
 | `frontend/src/hooks/useTabbedWindow.js` | [frontend-hooks/useTabbedWindow.js.md](frontend-hooks/useTabbedWindow.js.md) |
 | `frontend/src/hooks/useWorkspaceLayout.js` | [frontend-hooks/useWorkspaceLayout.js.md](frontend-hooks/useWorkspaceLayout.js.md) |
 | `frontend/src/hooks/useResizableWidth.js` | [frontend-hooks/useResizableWidth.js.md](frontend-hooks/useResizableWidth.js.md) |

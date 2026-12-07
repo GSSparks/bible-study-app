@@ -6,6 +6,7 @@ All Bible reference parsing in the backend flows through this file. It wraps the
 
 ## Key exports
 
+- **`osisVerseOrder(point)`** — Converts a single OSIS verse point (e.g. `"John.3.16"`) to a comparable integer: `bookOrder[book] * 1_000_000 + chapter * 1000 + verse`. Used by `scriptureNoteService` to perform range-overlap checks without string parsing.
 - **`toOsis(humanReference)`** — Converts a human-typed reference to a verse-precise OSIS string. Supports single verses, ranges, whole chapters, whole books, and comma-separated sequences. Returns `null` for unrecognized input. Configured with `osis_compaction_strategy: 'bcv'` and `book_alone_strategy: 'full'` so bare book names and chapters always expand to full verse ranges.
 - **`splitOsisSequence(osis)`** — Splits a comma-separated OSIS string into its component items (e.g. `"John.3.16,Rom.8.28"` → `["John.3.16", "Rom.8.28"]`).
 - **`isRange(osisItem)`** — Returns `true` if an OSIS item contains a `-`, indicating a range rather than a single point.

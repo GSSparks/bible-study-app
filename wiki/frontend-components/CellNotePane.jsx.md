@@ -21,7 +21,9 @@ A workspace pane (type `notes`) with a full MDEditor and a **Notes / Passage mod
 - `filteredNotes` is the active list filtered by `search` against reference, title, and body.
 - Click-outside closes the dropdown.
 
-**Auto-select in Passage mode**: when `focusedReference` changes and there are no unsaved changes (`dirtyRef.current === false`), the pane finds and loads the matching passage note automatically.
+**Auto-select in Passage mode**: when `focusedReference` changes, the pane calls `api.getScriptureNotes(focusedReference, { details: true })` to fetch `matchedNotes` — all notes (from any list) whose OSIS range overlaps the reference. It auto-loads the first match unless the editor has unsaved changes (`dirtyRef.current === true`). `matchedNotes` are shown at the top of the Passage mode picker, deduplicated against `passageNotes`.
+
+**Note change sync**: subscribes to the note-change event bus via `useSyncExternalStore(subscribeToNoteChanges, getNoteVersion)`. When `noteVersion` changes (any note written anywhere), the passage-mode `useEffect` re-runs the `getScriptureNotes` fetch so matched notes stay current.
 
 **Autosave**: edits debounce to `api.updateNote` after 2 s. `dirtyRef` + `selectedIdRef` + `titleRef` + `bodyRef` ensure the unmount-cleanup flush reads current values without stale closures.
 
@@ -30,8 +32,10 @@ A workspace pane (type `notes`) with a full MDEditor and a **Notes / Passage mod
 ## Dependencies
 
 - `@uiw/react-md-editor` — the Markdown editor
-- `api.listNotes`, `api.createNote`, `api.updateNote`, `api.deleteNote`
+- `api.listNotes`, `api.createNote`, `api.updateNote`, `api.deleteNote`, `api.getScriptureNotes`
+- `subscribeToNoteChanges`, `getNoteVersion` from `api/client.js`
 
 ## Notes
 
 - Passage note data is stored as `Note` records with `tags: ['personal-commentary']`. The same records appear in `PersonalCommentaryPane` and `NotesView`.
+- `matchedNotes` can include notes not tagged `personal-commentary` (e.g. general scripture notes) — the picker shows them at the top of the Passage list to surface all relevant notes for the current reference.

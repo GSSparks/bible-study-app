@@ -6,11 +6,13 @@ This is the single centralized API client for all backend communication. It expo
 
 **Key exports / contents**
 
+- `subscribeToNoteChanges(listener)` — subscribes a callback to the module-level note-change event bus. Returns an unsubscribe function. Used with `useSyncExternalStore` in `useScriptureNotes` and `CellNotePane` so any component that writes a note triggers all indicator re-fetches automatically.
+- `getNoteVersion()` — returns the current integer note version (snapshot for `useSyncExternalStore`). Increments after every successful note write.
 - `api` — named export object with methods organized by domain:
   - **Modules**: `listInstalledModules`, `listRepositories`, `listAvailableModules`, `installModule`, `removeModule`
   - **Bible text**: `getPassage`, `comparePassage`
   - **Search**: `search`, `searchCommentary(q, module)` — full-text search across commentary modules; `module` is optional (empty = all commentaries)
-  - **Notes / highlights / bookmarks**: `listNotes`, `getNote`, `createNote`, `updateNote`, `deleteNote`, `listHighlights`, `createHighlight`, `deleteHighlight`, `listBookmarks`, `createBookmark`, `updateBookmark`, `deleteBookmark`
+  - **Notes / highlights / bookmarks**: `listNotes`, `getNote`, `getScriptureNotes(reference, { details? })`, `createNote`, `updateNote`, `deleteNote`, `listHighlights`, `createHighlight`, `deleteHighlight`, `listBookmarks`, `createBookmark`, `updateBookmark`, `deleteBookmark`
   - **PDF library**: `listDocuments`, `getDocument`, `searchDocuments`, `updateDocument`, `deleteDocument`, `ocrDocument`, `documentFileUrl`
   - **Topic / Codex**: `searchTopics`, `getWikipediaEntry`, `getMerriamEntry`, `getCodexSummary`
   - **Admin Codex cache**: `listCodexCache`, `deleteCodexEntry`, `exportCodexModule`
@@ -42,6 +44,8 @@ This is the single centralized API client for all backend communication. It expo
 
 **Notes**
 
+- Note-mutating methods (`createNote`, `updateNote`, `deleteNote`, `saveCommentaryNote`, `importCommentary`) all go through an internal `writeNote` wrapper that increments `noteVersion` and fires the change event after a successful response. Any component subscribed via `subscribeToNoteChanges` will re-fetch indicators without any explicit prop drilling.
+- `getScriptureNotes(reference, { details })` calls `GET /api/notes/scripture`. Omitting `details` or passing a chapter reference (no `:`) returns `{ [verseNr]: count }`. Passing a verse reference or `details: true` returns full note objects with body.
 - The base path is `/api`, which Vite's dev server proxies to `http://localhost:8088` (see `vite.config.js`).
 - Two methods bypass the `request()` wrapper to get raw `Response` objects for blob downloads: `exportCodexModule` and `exportStudy`. Both do their own `res.ok` check and return a `Blob` (or `{ blob, filename }`).
 - `createPost` is the only social/wall method that uses `FormData` (to support optional media file attachments).

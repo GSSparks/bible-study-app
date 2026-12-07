@@ -10,6 +10,7 @@ Manages user annotations: free-form notes (anchored to a Bible reference + modul
 
 | Method | Path | Description |
 |--------|------|-------------|
+| GET | `/api/notes/scripture?reference=<ref>&details=<bool>` | Returns Scripture-associated notes for the current user. When `reference` is a chapter (no `:`), returns `{ [verseNr]: count }` indicator counts. When `reference` is a verse or `details=true`, returns full note objects (id, reference, title, body, quote, tags). Range overlap is used — a note on `John 3:15-17` appears for all three verses. Excludes book-highlight and pdf-highlight refs. |
 | GET | `/api/notes?reference=<ref>&prefix=<prefix>&q=<text>` | Lists notes for the current user; optionally filtered by exact `reference`, by `reference` prefix (for book highlights), or by full-text `q` search across title/body/quote |
 | POST | `/api/notes` | Creates a note; body: `{ title?, reference?, module?, quote?, body, tags?, fromAssistant? }`; `body` is required unless `tags` includes a highlight type |
 | GET | `/api/notes/:id` | Fetches a single note; ownership-checked |
@@ -40,3 +41,4 @@ Manages user annotations: free-form notes (anchored to a Bible reference + modul
 ## Dependencies
 
 - `../db/prisma` — direct Prisma queries for `Note`, `Highlight`, and `Bookmark` models
+- `../services/scriptureNoteService` — `findScriptureNotes` for the `/scripture` endpoint
