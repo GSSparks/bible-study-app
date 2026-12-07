@@ -12,6 +12,7 @@ export async function findScriptureNotes(userId, reference, includeBody = false)
   const queryBounds = splitOsisSequence(passage).map(toBounds);
   const [[first, last]] = queryBounds;
   if (!includeBody && (queryBounds.length !== 1 || Math.floor(first / 1000) !== Math.floor(last / 1000))) return {};
+  // TODO: add a DB index on (userId, reference) once note counts grow large.
   const notes = await prisma.note.findMany({
     where: { userId, reference: { not: null } },
     orderBy: { updatedAt: 'desc' },

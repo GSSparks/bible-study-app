@@ -10,7 +10,7 @@ export default function VerseNotesPopup({ reference, x, y, noteVersion, onClose,
 
   useEffect(() => {
     let active = true;
-    api.getScriptureNotes(reference).then(
+    api.getScriptureNotes(reference, { details: true }).then(
       (entries) => {
         if (!active) return;
         setNotes(entries);
