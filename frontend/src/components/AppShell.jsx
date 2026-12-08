@@ -56,6 +56,13 @@ const NAV_GROUPS = [
 ];
 
 export default function AppShell({ auth }) {
+  const readingTextSize = auth.user?.readingTextSize ?? 100;
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--reading-text-scale', String(readingTextSize / 100));
+    return () => root.style.removeProperty('--reading-text-scale');
+  }, [readingTextSize]);
+
   const location = useLocation();
   const routerNavigate = useNavigate();
 
@@ -423,6 +430,7 @@ export default function AppShell({ auth }) {
           <SettingsView
             user={auth.user}
             onUserUpdate={auth.refresh}
+            onSaveReadingTextSize={auth.saveReadingTextSize}
             onOpenChangePassword={() => setShowChangePasswordModal(true)}
             defaultBibleModule={defaultBibleModule}
             onSetDefaultBibleModule={setDefaultBibleModule}

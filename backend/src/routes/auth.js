@@ -158,8 +158,8 @@ authRouter.get('/me/export', requireLogin, async (req, res, next) => {
 
 authRouter.patch('/me', requireLogin, async (req, res, next) => {
   try {
-    const { displayName, bio, aiOptOut } = req.body;
-    const user = await updateProfile({ userId: req.user.id, displayName, bio, aiOptOut });
+    const { displayName, bio, aiOptOut, readingTextSize } = req.body;
+    const user = await updateProfile({ userId: req.user.id, displayName, bio, aiOptOut, readingTextSize });
     res.json({ user });
   } catch (err) {
     next(err);

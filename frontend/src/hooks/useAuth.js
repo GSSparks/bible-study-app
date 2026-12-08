@@ -58,5 +58,12 @@ export function useAuth() {
     setUser(null);
   }
 
-  return { user, setupRequired, loading, error, bootstrap, login, logout, refresh };
+  async function saveReadingTextSize(readingTextSize) {
+    const { user: updated } = await api.updateMyProfile({ readingTextSize });
+    setUser(current => current?.id === updated.id
+      ? { ...current, readingTextSize: updated.readingTextSize }
+      : current);
+  }
+
+  return { user, setupRequired, loading, error, bootstrap, login, logout, refresh, saveReadingTextSize };
 }

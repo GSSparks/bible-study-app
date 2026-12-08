@@ -118,6 +118,7 @@ model User {
   suspended      Boolean   @default(false)
   aiEnabled      Boolean   @default(true)
   aiOptOut       Boolean   @default(false)
+  readingTextSize Int       @default(100)
   createdAt      DateTime  @default(now())
   lastLoginAt    DateTime?
   displayName    String?

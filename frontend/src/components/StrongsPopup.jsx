@@ -85,7 +85,7 @@ export default function StrongsPopup({
                   </p>
                 )}
                 {(entry.transcription || entry.phoneticTranscription) && (
-                  <p className="font-display text-base text-pageText">
+                  <p className="reading-text font-display text-base text-pageText">
                     {entry.transcription}
                     {entry.phoneticTranscription && (
                       <span className="ml-2 text-xs text-pageMuted">{entry.phoneticTranscription}</span>
@@ -120,7 +120,7 @@ export default function StrongsPopup({
                     <div key={lex.moduleCode} className="mt-2 border-t border-pageBorder/50 pt-2">
                       <p className="mb-1 text-micro uppercase tracking-widest text-pageMuted">{lex.name}</p>
                       {lex.lemma && (
-                        <p className="font-display text-sm text-pageText">
+                        <p className="reading-text font-display text-sm text-pageText">
                           {lex.lemma}
                           {lex.transliteration && <span className="ml-1.5 text-xs text-pageMuted">({lex.transliteration})</span>}
                           {lex.grammar && <span className="ml-1.5 text-xs italic text-pageMuted">{lex.grammar}</span>}
