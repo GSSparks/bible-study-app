@@ -8,6 +8,7 @@ import { annotateCodexRefs } from '../utils/codexAnnotate.js';
 import VerseCommentaryEditor from './VerseCommentaryEditor.jsx';
 import VerseNotesPopup from './VerseNotesPopup.jsx';
 import ShareFindingModal from './ShareFindingModal.jsx';
+import { verseAtFocusLine } from '../utils/verseFocus.js';
 
 const BOOK_BY_OSIS = Object.fromEntries(BIBLE_BOOKS.map((b) => [b.osis, b]));
 
@@ -477,28 +478,26 @@ export default function ReaderPane({
 
   // ── scroll tracker ───────────────────────────────────────────────────────
 
+  const scrollNavigateRef = useRef(null);
+  useLayoutEffect(() => {
+    scrollNavigateRef.current = onScrollNavigate || onNavigate;
+  }, [onScrollNavigate, onNavigate]);
+
   useEffect(() => {
     if (!focusMode) return;
-    const emit = onScrollNavigate || onNavigate;
-    if (!emit) return;
+    const container = actualScrollRef.current;
+    if (!container) return;
     let raf = null;
     let endTimer = null;
 
     function evaluate() {
-      if (programmaticActive.current) return;
+      const emit = scrollNavigateRef.current;
+      if (!emit || programmaticActive.current) return;
       // User is manually scrolling — cancel any deferred programmatic scroll
       pendingScroll.current = false;
-      const container = actualScrollRef.current;
-      if (!container) return;
-      const containerTop = container.getBoundingClientRect().top;
-      const threshold = container.clientHeight * 0.35;
-      let bestKey = null, bestY = -Infinity, fallbackKey = null, fallbackY = Infinity;
-      for (const [key, el] of verseRefs.current) {
-        const relTop = el.getBoundingClientRect().top - containerTop;
-        if (relTop <= threshold && relTop > bestY) { bestY = relTop; bestKey = key; }
-        if (relTop > threshold && relTop < fallbackY) { fallbackY = relTop; fallbackKey = key; }
-      }
-      const verseKey = bestKey || fallbackKey;
+      const focusLine = container.getBoundingClientRect().top + container.clientHeight * 0.35;
+      const elements = scrollContainerRef.current.querySelectorAll('[data-versekey]');
+      const verseKey = verseAtFocusLine(elements, focusLine);
       if (!verseKey || verseKey === lastEmittedKey.current) return;
       lastEmittedKey.current = verseKey;
       const parts = verseKey.split('-');
@@ -521,18 +520,13 @@ export default function ReaderPane({
       endTimer = setTimeout(evaluate, 100);
     }
 
-    const timer = setTimeout(() => {
-      const c = actualScrollRef.current;
-      if (c) c.addEventListener('scroll', onScroll, { passive: true });
-    }, 50);
+    container.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      clearTimeout(timer);
       clearTimeout(endTimer);
-      const c = actualScrollRef.current;
-      if (c) c.removeEventListener('scroll', onScroll);
+      container.removeEventListener('scroll', onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [focusMode, onNavigate, onScrollNavigate, secondary]);
+  }, [focusMode, secondary]);
 
   // ── scroll position compensation after prepend / trim ───────────────────
   // Runs synchronously after commit so the correction is invisible to the user.
