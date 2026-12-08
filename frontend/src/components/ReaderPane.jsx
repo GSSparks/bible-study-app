@@ -857,7 +857,7 @@ export default function ReaderPane({
 
       {verses.length > 0 && (
         <div
-          className="max-w-2xl font-display text-base leading-relaxed text-pageText verse-content"
+          className="max-w-2xl font-display text-base leading-relaxed reading-text text-pageText verse-content"
           onClick={handleClick}
           onMouseUp={handleContentMouseUp}
           onContextMenu={handleContextMenu}
@@ -871,7 +871,7 @@ export default function ReaderPane({
                   <p className="mb-1 font-sans text-label uppercase tracking-widest text-pageMuted">
                     {bookInfo?.testament === 'NT' ? 'New Testament' : 'Old Testament'}
                   </p>
-                  <h1 className="font-display text-3xl text-pageText">{bookInfo?.name ?? seg.bookOsis}</h1>
+                  <h1 className="reading-text font-display text-3xl text-pageText">{bookInfo?.name ?? seg.bookOsis}</h1>
                   <div className="mx-auto mt-3 h-px w-16 bg-pageBorder" />
                 </div>
               )}
@@ -884,7 +884,7 @@ export default function ReaderPane({
                 </h2>
               )}
               {seg.sectionTitles.length > 0 && (
-                <h3 className="mb-2 mt-1 font-display text-lg italic text-pageAccent">
+                <h3 className="mb-2 mt-1 reading-text font-display text-lg italic text-pageAccent">
                   {seg.sectionTitles.join(' — ')}
                 </h3>
               )}
@@ -913,10 +913,10 @@ export default function ReaderPane({
                         {renderNoteIndicator(v, verseKey)}
                         {tokens.map((tok, ti) =>
                           tok.type === 'text' ? (
-                            <span key={ti} className="font-display text-sm text-pageText">{tok.text}</span>
+                            <span key={ti} className="reading-text font-display text-sm text-pageText">{tok.text}</span>
                           ) : (
                             <span key={ti} className="inline-flex flex-col items-center gap-0.5 text-center">
-                              <span className="font-display text-sm leading-snug text-pageText">{tok.word}</span>
+                              <span className="reading-text font-display text-sm leading-snug text-pageText">{tok.word}</span>
                               <button
                                 className="font-mono text-micro leading-none text-verdigris hover:text-brass"
                                 onClick={(e) => { e.stopPropagation(); onStrongsClick?.(tok.strong, e, tok.morph, tok.word, module); }}

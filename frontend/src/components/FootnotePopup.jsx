@@ -21,7 +21,7 @@ export default function FootnotePopup({ text, x, y, onClose }) {
             close
           </button>
         </div>
-        <p className="font-display text-sm text-pageText">{text}</p>
+        <p className="reading-text font-display text-sm text-pageText">{text}</p>
       </div>
     </>,
     document.body

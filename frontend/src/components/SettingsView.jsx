@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.js';
 import Avatar from './Avatar.jsx';
 
-export default function SettingsView({ user, onUserUpdate, onOpenChangePassword, defaultBibleModule, onSetDefaultBibleModule, defaultCommentaryModule, onSetDefaultCommentaryModule, defaultDictionaryModule, onSetDefaultDictionaryModule }) {
+export default function SettingsView({ user, onUserUpdate, onSaveReadingTextSize, onOpenChangePassword, defaultBibleModule, onSetDefaultBibleModule, defaultCommentaryModule, onSetDefaultCommentaryModule, defaultDictionaryModule, onSetDefaultDictionaryModule }) {
   const username = user?.username ?? '';
 
   // --- Profile (display name, bio, avatar) ---
@@ -388,6 +388,7 @@ export default function SettingsView({ user, onUserUpdate, onOpenChangePassword,
               </label>
             </div>
           )}
+          <ReadingTextSize key={user?.id} savedSize={user?.readingTextSize ?? 100} onSave={onSaveReadingTextSize} />
         </div>
 
         {/* Danger Zone */}
@@ -439,5 +440,85 @@ export default function SettingsView({ user, onUserUpdate, onOpenChangePassword,
         </div>
       </div>
     </div>
+  );
+}
+
+function ReadingTextSize({ savedSize, onSave }) {
+  const [readingTextSize, setReadingTextSize] = useState(savedSize);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => setReadingTextSize(savedSize), [savedSize]);
+
+  function updatePreview(size) {
+    setReadingTextSize(size);
+    setSaved(false);
+    setError(null);
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(readingTextSize);
+      setSaved(true);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="mt-4 border-t border-rule pt-4">
+      <fieldset disabled={saving} className="min-w-0 space-y-3">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="reading-text-size" className="text-xs text-muted">Reading text size</label>
+            <div className="flex items-center gap-3">
+              <output htmlFor="reading-text-size" className="text-sm tabular-nums text-parchment">{readingTextSize}%</output>
+              <button
+                type="button"
+                onClick={() => updatePreview(100)}
+                className="rounded border border-rule px-2 py-1 text-xs text-parchment hover:border-brass"
+              >
+                Reset size
+              </button>
+            </div>
+          </div>
+          <input
+            id="reading-text-size"
+            type="range"
+            min={80}
+            max={150}
+            step={5}
+            value={readingTextSize}
+            aria-valuetext={`${readingTextSize} percent`}
+            onChange={(event) => updatePreview(Number(event.target.value))}
+            className="block w-full cursor-pointer accent-brass"
+          />
+          <figure className="rounded border border-rule bg-ink p-3">
+            <figcaption className="mb-1 text-xs text-muted">Psalm 119:105 · NASB 1995</figcaption>
+            <blockquote
+              className="font-display text-parchment"
+              style={{ fontSize: `${readingTextSize / 100}rem`, lineHeight: 1.6 }}
+            >
+              Your word is a lamp to my feet and a light to my path.
+            </blockquote>
+          </figure>
+        </div>
+        <button
+          type="submit"
+          disabled={readingTextSize === savedSize}
+          className="rounded border border-rule px-3 py-1.5 text-xs text-parchment hover:border-brass disabled:opacity-50"
+        >
+          {saving ? 'Saving…' : 'Save reading size'}
+        </button>
+        {saved && <p role="status" className="text-xs text-parchment">Reading size saved.</p>}
+        {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
+      </fieldset>
+    </form>
   );
 }
