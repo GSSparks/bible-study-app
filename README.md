@@ -48,7 +48,7 @@ ScriptKata is a self-hosted Bible study environment: real text from the SWORD en
 ```bash
 cp .env.example .env
 # edit .env: set POSTGRES_PASSWORD and SESSION_SECRET,
-# plus ANTHROPIC_API_KEY if you want the AI features
+# AI keys can be configured in Admin → AI after setup
 
 docker compose up --build
 ```
@@ -154,7 +154,17 @@ The assistant and study tools live in the Passage Guide pane and the AI Companio
 - **Word Study** — click a Strong's-tagged word → takes the dictionary gloss, morphology, and every occurrence of that word across the whole Bible as context, then generates a structured study. Saved to My Word Studies with one click.
 - **Phrase Study** — select any text span → study by exact English wording or by the underlying Strong's sequence (matches the original words regardless of translation).
 
-All three require `ANTHROPIC_API_KEY` and a logged-in account.
+All three require a logged-in account with AI enabled and an active provider with a usable key and model.
+
+### AI providers
+
+Open **Admin → AI** and choose **OpenAI** or **Anthropic** under **Provider to configure**. Enter a model ID and API key, then use **Test Connection** to verify the key and model with a short generation request. Choose the **Active provider** and select **Save Configuration**. The other provider keeps its saved key and model. Use the password field to replace a key, or select **Remove key** to clear the saved key and disable the environment fallback for that provider.
+
+For OpenAI, use a model that supports the Responses API, text generation, and function calling for Scripture lookup. For Anthropic, use a Claude model that supports text and tool calls. Anthropic remains active by default and uses the existing environment settings. OpenAI requires an explicit model ID. ScriptKata uses the selected provider for each new request, including any Scripture lookup rounds, and surfaces provider failures directly.
+
+API usage is billed by the provider, including connection tests. The active provider receives prompts and relevant study context, which may include conversation history, attached resources, and notes available to the requesting user. OpenAI requests set `store: false`. Consult the provider’s data-handling terms for any other retention that applies to your account.
+
+Keys entered in Admin are encrypted in the existing database settings table. Keep the credential secret stable across restarts and back it up separately from the database. If you change the secret, replace saved keys through Admin. This feature uses the existing Prisma schema and adds no migration. Continue to run `prisma migrate deploy` as part of a normal upgrade.
 
 ## Books
 
@@ -267,8 +277,11 @@ Admins upload reference PDFs; all users can browse and search. Extracted text (c
 |---|---|---|
 | `POSTGRES_PASSWORD` | — | Required |
 | `SESSION_SECRET` | — | Required; generate with `openssl rand -hex 32` |
-| `ANTHROPIC_API_KEY` | — | Required for AI features |
-| `ANTHROPIC_MODEL` | `claude-sonnet-4-6` | |
+| `ANTHROPIC_API_KEY` | — | Optional Anthropic key when no key is saved through Admin |
+| `ANTHROPIC_MODEL` | `claude-sonnet-4-6` | Default Anthropic model ID |
+| `OPENAI_API_KEY` | — | Optional OpenAI key when no key is saved through Admin |
+| `OPENAI_MODEL` | — | Default OpenAI Responses API model ID |
+| `AI_CREDENTIAL_SECRET` | `SESSION_SECRET` | Stable secret used to encrypt AI keys saved in Admin |
 | `SWORD_MODULES_PATH` | `/data/sword-modules` | |
 | `PDF_STORAGE_PATH` | `/data/pdfs` | |
 | `MD_MODULES_PATH` | `/data/md-modules` | |
