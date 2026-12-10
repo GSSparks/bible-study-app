@@ -575,7 +575,7 @@
 }
 
 .bible-reader-text {
-  padding-inline: min(3ch, 6%);
+  padding-inline: min(2ch, 6%);
   overflow-wrap: anywhere;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
