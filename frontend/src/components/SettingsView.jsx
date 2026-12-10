@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.js';
 import Avatar from './Avatar.jsx';
 
-export default function SettingsView({ user, onUserUpdate, onOpenChangePassword, defaultBibleModule, onSetDefaultBibleModule, defaultCommentaryModule, onSetDefaultCommentaryModule, defaultDictionaryModule, onSetDefaultDictionaryModule }) {
+export default function SettingsView({ user, onUserUpdate, onOpenChangePassword, defaultBibleModule, onSetDefaultBibleModule, defaultCommentaryModule, onSetDefaultCommentaryModule, defaultDictionaryModule, onSetDefaultDictionaryModule, onSaveBibleReadingLayout }) {
   const username = user?.username ?? '';
 
   // --- Profile (display name, bio, avatar) ---
@@ -388,6 +388,11 @@ export default function SettingsView({ user, onUserUpdate, onOpenChangePassword,
               </label>
             </div>
           )}
+          <BibleReadingLayout
+            key={user?.id}
+            savedLayout={user?.bibleReadingLayout ?? 'paragraph'}
+            onSave={onSaveBibleReadingLayout}
+          />
         </div>
 
         {/* Danger Zone */}
@@ -439,5 +444,63 @@ export default function SettingsView({ user, onUserUpdate, onOpenChangePassword,
         </div>
       </div>
     </div>
+  );
+}
+
+function BibleReadingLayout({ savedLayout, onSave }) {
+  const [layout, setLayout] = useState(savedLayout);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState(null);
+
+  useEffect(() => setLayout(savedLayout), [savedLayout]);
+
+  async function save(event) {
+    event.preventDefault();
+    setSaving(true);
+    setMessage(null);
+    try {
+      await onSave(layout);
+      setMessage({ text: 'Bible reading layout saved.' });
+    } catch (error) {
+      setMessage({ text: error.message, error: true });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="mt-4 border-t border-rule pt-4">
+      <fieldset disabled={saving} className="min-w-0 space-y-2">
+        <label htmlFor="bible-reading-layout" className="block text-xs text-parchment">Bible reading layout</label>
+        <p id="bible-reading-layout-description" className="text-xs text-muted">
+          Choose how Scripture text is displayed in the Bible reader.
+        </p>
+        <select
+          id="bible-reading-layout"
+          aria-describedby="bible-reading-layout-description"
+          value={layout}
+          onChange={(event) => {
+            setLayout(event.target.value);
+            setMessage(null);
+          }}
+          className="block w-full rounded border border-rule bg-ink px-3 py-2 text-sm text-parchment focus:border-brass"
+        >
+          <option value="paragraph">Paragraph</option>
+          <option value="verse-by-verse">Verse-by-verse</option>
+        </select>
+        <button
+          type="submit"
+          disabled={layout === savedLayout}
+          className="rounded border border-rule px-3 py-1.5 text-xs text-parchment hover:border-brass disabled:opacity-50"
+        >
+          {saving ? 'Saving…' : 'Save Bible reading layout'}
+        </button>
+        {message && (
+          <p role={message.error ? 'alert' : 'status'} className={message.error ? 'text-xs text-red-400' : 'text-xs text-parchment'}>
+            {message.text}
+          </p>
+        )}
+      </fieldset>
+    </form>
   );
 }

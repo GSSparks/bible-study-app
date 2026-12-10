@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api/client.js';
+import { BibleReadingLayoutContext } from '../contexts/BibleReadingLayoutContext.js';
 import useScriptureNotes from '../hooks/useScriptureNotes.js';
 import { getAdjacentChapter, BIBLE_BOOKS } from '../utils/bibleBooks.js';
 import { parseVerseTokens, collectStrongsKeys } from '../utils/parseInterlinear.js';
@@ -152,6 +153,7 @@ export default function ReaderPane({
   onSearchTopical,
   secondary = false,
 }) {
+  const readingLayout = useContext(BibleReadingLayoutContext);
   const [verses, setVerses] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -176,6 +178,9 @@ export default function ReaderPane({
   const slotMetaRef     = useRef([]);          // ordered [{ key, book, chapter }]
   const scrollContainerRef = useRef(null);     // this component's root div
   const actualScrollRef    = useRef(null);     // resolved scroll ancestor (differs when noScroll=true)
+  const readingContentRef = useRef(null);
+  const checkReflowRef = useRef(null);
+  const reflowScrollTop = useRef(null);
   const topSentinelRef     = useRef(null);
   const bottomSentinelRef  = useRef(null);
   const verseRefs          = useRef(new Map()); // verseKey → span DOM element
@@ -486,6 +491,8 @@ export default function ReaderPane({
 
     function evaluate() {
       if (programmaticActive.current) return;
+      if (actualScrollRef.current?.scrollTop === reflowScrollTop.current) return;
+      reflowScrollTop.current = null;
       // User is manually scrolling — cancel any deferred programmatic scroll
       pendingScroll.current = false;
       const container = actualScrollRef.current;
@@ -574,6 +581,66 @@ export default function ReaderPane({
         }
       });
   }, [interlinearMode, verses]);
+
+  const hasVerses = verses.length > 0;
+
+  useEffect(() => {
+    const content = readingContentRef.current;
+    const container = actualScrollRef.current;
+    if (!focusMode || !content || !container) return;
+
+    let previous;
+    let anchor;
+
+    function checkReflow() {
+      const width = content.clientWidth;
+      if (!width) return; // Keep the anchor when the workspace is hidden behind Settings.
+
+      const layout = content.dataset.readingLayout;
+      const fontSize = getComputedStyle(content).fontSize;
+      const reflowed = previous && (
+        width !== previous.width || layout !== previous.layout || fontSize !== previous.fontSize
+      );
+      previous = { width, layout, fontSize };
+
+      const key = lastEmittedKey.current;
+      const verse = verseRefs.current.get(key);
+      if (!verse || programmaticActive.current || pendingScroll.current) {
+        anchor = null;
+        return;
+      }
+
+      const containerTop = container.getBoundingClientRect().top;
+      let offset = verse.getBoundingClientRect().top - containerTop;
+      if (reflowed && anchor?.key === key && Math.abs(offset - anchor.offset) >= 1) {
+        const before = container.scrollTop;
+        container.scrollTop += offset - anchor.offset;
+        if (container.scrollTop !== before) reflowScrollTop.current = container.scrollTop;
+        offset = verse.getBoundingClientRect().top - containerTop;
+      }
+
+      anchor = offset < container.clientHeight && verse.getBoundingClientRect().bottom > containerTop
+        ? { key, offset }
+        : null;
+    }
+
+    checkReflowRef.current = checkReflow;
+    checkReflow();
+    const observer = new ResizeObserver(checkReflow);
+    observer.observe(content);
+    observer.observe(container);
+    container.addEventListener('scroll', checkReflow, { passive: true });
+    return () => {
+      observer.disconnect();
+      container.removeEventListener('scroll', checkReflow);
+      checkReflowRef.current = null;
+      reflowScrollTop.current = null;
+    };
+  }, [focusMode, hasVerses, module]);
+
+  useLayoutEffect(() => {
+    checkReflowRef.current?.();
+  }, [readingLayout, focusedVerseKey]);
 
   function toggleInterlinear() {
     if (onInterlinearToggle) {
@@ -857,7 +924,9 @@ export default function ReaderPane({
 
       {verses.length > 0 && (
         <div
-          className="max-w-2xl font-display text-base leading-relaxed text-pageText verse-content"
+          ref={readingContentRef}
+          data-reading-layout={readingLayout}
+          className="font-display text-base leading-relaxed text-pageText verse-content bible-reader-text"
           onClick={handleClick}
           onMouseUp={handleContentMouseUp}
           onContextMenu={handleContextMenu}
@@ -934,7 +1003,7 @@ export default function ReaderPane({
                   })}
                 </div>
               ) : (
-                <p className="break-words">
+                <p>
                   {seg.verses.map((v) => {
                     const verseKey = `${v.bibleBookShortTitle}-${v.chapter}-${v.verseNr}`;
                     const isFocused = focusMode && verseKey === focusedVerseKey;

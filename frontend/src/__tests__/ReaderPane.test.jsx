@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { api } from '../api/client.js';
+import { BibleReadingLayoutContext } from '../contexts/BibleReadingLayoutContext.js';
 import ReaderPane from '../components/ReaderPane.jsx';
 
 describe('Scripture note indicators', () => {
@@ -51,6 +52,129 @@ describe('Scripture note indicators', () => {
       expect(fetchMock.mock.calls.filter(([url]) => url.startsWith('/api/bible/'))).toHaveLength(2);
     } finally {
       fetchMock.mockRestore();
+    }
+  });
+});
+
+describe('Bible reading layout', () => {
+  it('updates open readers without fetching again or replacing verse markup', async () => {
+    const verses = [
+      {
+        bibleBookShortTitle: 'John', chapter: 3, verseNr: '16–17', titles: ['Section heading'],
+        content: '<span class="words-of-christ"><em>First verse</em></span><br><span class="indent">Poetry</span><a class="footnote-marker">a</a><a class="xref-marker">b</a>',
+      },
+      { bibleBookShortTitle: 'John', chapter: 3, verseNr: '18', content: 'Next verse' },
+    ];
+    const passage = vi.spyOn(api, 'getPassage').mockResolvedValue({ verses });
+    const highlights = vi.spyOn(api, 'listHighlights').mockResolvedValue([]);
+    const codex = vi.spyOn(api, 'listCodexEntries').mockResolvedValue([]);
+
+    function readers(layout) {
+      return (
+        <BibleReadingLayoutContext.Provider value={layout}>
+          <ReaderPane module="KJV" reference="John 3" />
+          <ReaderPane module="BSB" reference="John 3" interlinearMode />
+        </BibleReadingLayoutContext.Provider>
+      );
+    }
+
+    try {
+      const { container, rerender } = render(readers('paragraph'));
+      await screen.findAllByText('Next verse');
+      const bodies = [...container.querySelectorAll('.bible-reader-text')];
+      const verse = bodies[0].querySelector('[data-versekey="John-3-16–17"]');
+      const markup = verse.innerHTML;
+      expect(bodies.map(el => el.dataset.readingLayout)).toEqual(['paragraph', 'paragraph']);
+      expect(verse.querySelector('[data-verse-number]').textContent).toBe('16–17');
+      expect(verse.querySelector('.words-of-christ em')).toHaveTextContent('First verse');
+      expect(verse.querySelector('.indent')).toHaveTextContent('Poetry');
+      expect(verse.querySelector('.footnote-marker')).toHaveTextContent('a');
+      expect(verse.querySelector('.xref-marker')).toHaveTextContent('b');
+
+      rerender(readers('verse-by-verse'));
+      expect(bodies.map(el => el.dataset.readingLayout)).toEqual(['verse-by-verse', 'verse-by-verse']);
+      expect(bodies[0].querySelector('[data-versekey="John-3-16–17"]')).toBe(verse);
+      expect(verse.innerHTML).toBe(markup);
+      expect(screen.getAllByText('Section heading')).toHaveLength(2);
+
+      rerender(readers('paragraph'));
+      expect(bodies.map(el => el.dataset.readingLayout)).toEqual(['paragraph', 'paragraph']);
+      expect(passage).toHaveBeenCalledTimes(2);
+    } finally {
+      passage.mockRestore();
+      highlights.mockRestore();
+      codex.mockRestore();
+    }
+  });
+
+  it('preserves the focused verse offset during reflow and resumes tracking on user scroll', async () => {
+    const verses = [16, 17, 18].map(verseNr => ({
+      bibleBookShortTitle: 'John', chapter: 3, verseNr, content: `Verse ${verseNr}`,
+    }));
+    const passage = vi.spyOn(api, 'getPassage').mockImplementation(async (_module, ref) => ({
+      verses: ref === 'John 3' ? verses : [],
+    }));
+    const highlights = vi.spyOn(api, 'listHighlights').mockResolvedValue([]);
+    const codex = vi.spyOn(api, 'listCodexEntries').mockResolvedValue([]);
+    const onScrollNavigate = vi.fn();
+    let checkSize;
+    vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback) { checkSize = callback; }
+      observe() {}
+      disconnect() {}
+    });
+
+    try {
+      const { container } = render(
+        <ReaderPane module="KJV" reference="John 3" focusMode onScrollNavigate={onScrollNavigate} />,
+      );
+      await screen.findByText('Verse 17');
+      const body = container.querySelector('.bible-reader-text');
+      const scrollport = body.parentElement;
+      const renderedVerses = [...body.querySelectorAll('[data-versekey]')];
+      let width = 600;
+      let verseHeight = 60;
+
+      Object.defineProperty(body, 'clientWidth', { get: () => width });
+      Object.defineProperty(scrollport, 'clientHeight', { value: 100 });
+      renderedVerses.forEach((el, i) => {
+        el.getBoundingClientRect = () => ({
+          top: i * verseHeight - scrollport.scrollTop,
+          bottom: (i + 1) * verseHeight - scrollport.scrollTop,
+        });
+      });
+
+      await waitFor(() => {
+        scrollport.scrollTop = 20;
+        fireEvent.scroll(scrollport);
+        expect(onScrollNavigate).toHaveBeenCalledWith('John 3:16');
+      });
+      scrollport.scrollTop = 40;
+      fireEvent.scroll(scrollport);
+      await waitFor(() => expect(onScrollNavigate).toHaveBeenLastCalledWith('John 3:17'));
+      const requests = passage.mock.calls.length;
+
+      width = 300;
+      verseHeight = 100;
+      act(() => checkSize());
+      expect(scrollport.scrollTop).toBe(80);
+      fireEvent.scroll(scrollport);
+      expect(renderedVerses[1]).toHaveClass('bg-brass/10');
+      expect(onScrollNavigate.mock.calls.map(([ref]) => ref)).toEqual(['John 3:16', 'John 3:17']);
+
+      scrollport.scrollTop = 170;
+      fireEvent.scroll(scrollport);
+      await waitFor(() => expect(onScrollNavigate).toHaveBeenLastCalledWith('John 3:17'));
+      scrollport.scrollTop = 180;
+      fireEvent.scroll(scrollport);
+      await waitFor(() => expect(onScrollNavigate).toHaveBeenLastCalledWith('John 3:18'));
+      expect(passage).toHaveBeenCalledTimes(requests);
+    } finally {
+      vi.unstubAllGlobals();
+      passage.mockRestore();
+      highlights.mockRestore();
+      codex.mockRestore();
     }
   });
 });

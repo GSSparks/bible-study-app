@@ -573,3 +573,19 @@
   border-top-color: #2E3038 !important;
   border-bottom-color: #2E3038 !important;
 }
+
+.bible-reader-text {
+  overflow-wrap: anywhere;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+.bible-reader-text[data-reading-layout='verse-by-verse'] [data-versekey] {
+  display: block;
+}
+
+.bible-reader-text[data-reading-layout='verse-by-verse'] [data-versekey].inline-flex {
+  display: flex;
+  flex-basis: 100%;
+  min-width: 0;
+}
