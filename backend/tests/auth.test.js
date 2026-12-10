@@ -199,3 +199,35 @@ describe('Auth routes', () => {
     });
   });
 });
+
+describe('Bible reading layout account preference', () => {
+  it('defaults to paragraph, validates changes, and persists independently across sessions', async () => {
+    const app = await getApp();
+    const admin = createAuthAgent(app);
+    const user = await bootstrapTestAdmin(admin);
+    await createTestUser(admin, { username: 'reader' });
+    expect((await admin.get('/api/auth/me')).body.user.bibleReadingLayout).toBe('paragraph');
+
+    const saved = await admin.patch('/api/auth/me').send({ bibleReadingLayout: 'verse-by-verse' });
+    expect(saved.status).toBe(200);
+    expect(saved.body.user.bibleReadingLayout).toBe('verse-by-verse');
+
+    const profile = await admin.patch('/api/auth/me').send({ displayName: 'Study account' });
+    expect(profile.body.user).toMatchObject({
+      displayName: 'Study account', bibleReadingLayout: 'verse-by-verse',
+    });
+
+    const invalid = await admin.patch('/api/auth/me').send({ bibleReadingLayout: null });
+    expect(invalid.status).toBe(400);
+
+    const otherSession = createAuthAgent(app);
+    const login = await loginAs(otherSession, 'admin', 'adminpass123');
+    expect(login.body.user).toMatchObject({ id: user.id, bibleReadingLayout: 'verse-by-verse' });
+    expect((await otherSession.get('/api/auth/me')).body.user.bibleReadingLayout).toBe('verse-by-verse');
+
+    const reader = createAuthAgent(app);
+    expect((await loginAs(reader, 'reader', 'userpass123')).body.user.bibleReadingLayout).toBe('paragraph');
+    const reset = await otherSession.patch('/api/auth/me').send({ bibleReadingLayout: 'paragraph' });
+    expect(reset.body.user).toMatchObject({ displayName: 'Study account', bibleReadingLayout: 'paragraph' });
+  });
+});

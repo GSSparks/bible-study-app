@@ -124,6 +124,7 @@ model User {
   bio            String?
   avatarUrl      String?
   bannerUrl      String?
+  bibleReadingLayout String @default("paragraph")
 
   notes           Note[]
   highlights      Highlight[]

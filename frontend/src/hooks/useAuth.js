@@ -58,5 +58,12 @@ export function useAuth() {
     setUser(null);
   }
 
-  return { user, setupRequired, loading, error, bootstrap, login, logout, refresh };
+  async function saveBibleReadingLayout(bibleReadingLayout) {
+    const { user: updated } = await api.updateMyProfile({ bibleReadingLayout });
+    setUser(current => current?.id === updated.id
+      ? { ...current, bibleReadingLayout: updated.bibleReadingLayout }
+      : current);
+  }
+
+  return { user, setupRequired, loading, error, bootstrap, login, logout, refresh, saveBibleReadingLayout };
 }
