@@ -1,4 +1,5 @@
 import pkg from 'bible-passage-reference-parser/cjs/en_bcv_parser.js';
+import { parseExplicitScripture as parseCitation } from './explicitScripture.mjs';
 
 const { bcv_parser } = pkg;
 
@@ -33,6 +34,10 @@ export function osisVerseOrder(point) {
 export function toOsis(humanReference) {
   const osis = bcv.parse(humanReference).osis();
   return osis || null;
+}
+
+export function parseExplicitScripture(reference) {
+  return parseCitation(bcv, reference);
 }
 
 /**

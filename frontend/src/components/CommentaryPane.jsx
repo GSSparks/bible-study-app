@@ -74,7 +74,7 @@ function NotePreviewCard({ reference, rect, noteVersion, onOpen, onMouseEnter, o
         <>
           {notes.slice(0, 3).map((note) => (
             <div key={note.id} className="mb-2">
-              {note.title && <p className="text-sm font-medium text-parchment">{note.title}</p>}
+              {note.title?.trim() && <p className="text-sm font-medium text-parchment">{note.title}</p>}
               <p className="line-clamp-2 text-sm text-parchment/80">{stripMarkdown(note.body || '').slice(0, 300)}</p>
             </div>
           ))}
@@ -345,6 +345,9 @@ export default function CommentaryPane({
           showNoteButton={false}
           className="markdown-body markdown-body-page space-y-3 font-display text-base leading-relaxed text-pageText"
           onClick={handleContentClick}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && event.target.matches('.verse-ref[role="link"]')) handleContentClick(event);
+            }}
           onMouseUp={handleContentMouseUp}
           onMouseOver={handleContentMouseOver}
           onMouseLeave={scheduleHoverClose}
@@ -448,6 +451,8 @@ export default function CommentaryPane({
 
       {verseNoteRef && (
         <VerseCommentaryEditor
+          bibleModule={bibleModule}
+          onNavigate={onNavigate}
           reference={verseNoteRef.reference}
           initialQuote={verseNoteRef.initialQuote}
           x={verseNoteRef.x}
@@ -467,6 +472,8 @@ export default function CommentaryPane({
 
       {isLoggedIn && verseNotes && (
         <VerseNotesPopup
+          bibleModule={bibleModule}
+          onNavigate={onNavigate}
           key={verseNotes.reference}
           {...verseNotes}
           noteVersion={noteVersion}

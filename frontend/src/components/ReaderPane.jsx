@@ -1043,6 +1043,8 @@ export default function ReaderPane({
 
       {isLoggedIn && verseNotes && (
         <VerseNotesPopup
+          bibleModule={module}
+          onNavigate={onNavigate}
           key={verseNotes.reference}
           {...verseNotes}
           noteVersion={noteVersion}
@@ -1059,6 +1061,8 @@ export default function ReaderPane({
         const { verseRef } = noteEditor;
         return (
           <VerseCommentaryEditor
+            bibleModule={module}
+            onNavigate={onNavigate}
             reference={verseRef}
             x={noteEditor.x}
             y={noteEditor.y}

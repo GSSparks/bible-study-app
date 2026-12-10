@@ -284,7 +284,7 @@ export default function CellView({
   function openExternalRef(reference) {
     function bookChapterOf(ref) {
       if (!ref) return null;
-      const m = ref.trim().match(/^((?:\d\s+)?[A-Za-z]+(?:\s+[A-Za-z]+)*)\s+(\d+)/i);
+      const m = ref.trim().match(/^((?:\d\s*)?[A-Za-z]+(?:\s+[A-Za-z]+)*)\s+(\d+)/i);
       return m ? `${m[1].trim().toLowerCase()} ${m[2]}` : null;
     }
 

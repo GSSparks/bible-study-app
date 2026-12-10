@@ -1,6 +1,7 @@
 import { marked } from 'marked';
 import { prisma } from '../db/prisma.js';
 import { toOsis, splitOsisSequence } from './referenceParser.js';
+import { getMarkdownScripture, renderScriptureMarkdown } from './markdownScripture.js';
 
 /**
  * Personal modules are how saved word studies and text-connected
@@ -238,31 +239,33 @@ export async function exportPersonalCommentary(userId) {
 
 /** Parses a Markdown string exported by exportPersonalCommentary (or
  *  written manually in the same format) and upserts each section into
- *  the user's "My Studies" module.  Returns the count of imported
- *  entries. */
+ *  the user's "My Studies" module. Returns the import count and optional
+ *  warnings. Markdown code blocks must not be split into note sections. */
 export async function importPersonalCommentaryFromMarkdown(markdown, userId) {
-  const lines = markdown.split('\n');
   const sections = [];
   let current = null;
-  for (const line of lines) {
-    const m = line.match(/^## (.+?)(?:\s+—\s+(.+))?$/);
+  for (const token of marked.lexer(markdown)) {
+    const m = token.type === 'heading' && token.depth === 2
+      ? token.raw.split('\n', 1)[0].match(/^## (.+?)(?:\s+—\s+(.+))?\s*$/)
+      : null;
     if (m) {
       if (current) sections.push(current);
       current = { reference: m[1].trim(), title: m[2]?.trim() || null, bodyLines: [] };
     } else if (current) {
-      if (line.trim() === '---') {
+      if (token.type === 'hr' && token.raw.trim() === '---') {
         sections.push(current);
         current = null;
       } else {
-        current.bodyLines.push(line);
+        current.bodyLines.push(token.raw);
       }
     }
   }
   if (current) sections.push(current);
 
   let imported = 0;
+  const invalidScriptureTags = new Set();
   for (const s of sections) {
-    const bodyMd = s.bodyLines.join('\n').trim();
+    const bodyMd = s.bodyLines.join('').trim();
     if (!bodyMd) continue;
     if (!toOsis(s.reference)) continue;
     await upsertPersonalCommentaryEntry({
@@ -271,9 +274,10 @@ export async function importPersonalCommentaryFromMarkdown(markdown, userId) {
       bodyMd,
       userId,
     });
+    for (const tag of getMarkdownScripture(bodyMd).invalid) invalidScriptureTags.add(tag);
     imported++;
   }
-  return imported;
+  return invalidScriptureTags.size ? { imported, invalidScriptureTags: [...invalidScriptureTags] } : { imported };
 }
 
 /** COMMENTARY-type: every personal commentary note whose reference
@@ -308,7 +312,7 @@ export async function getPersonalPassage(moduleCode, humanReference, userId) {
       bibleBookShortTitle: point.book,
       chapter: point.chapter,
       verseNr: point.verse,
-      content: `<h4 class="mb-1 font-sans text-sm text-brass">${escapeHtml(note.title || '')}</h4>${marked.parse(note.body || '')}`,
+      content: `<h4 class="mb-1 font-sans text-sm text-brass">${escapeHtml(note.title || '')}</h4>${renderScriptureMarkdown(note.body || '')}`,
       titles: [],
     };
   });
