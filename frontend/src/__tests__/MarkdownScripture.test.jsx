@@ -39,7 +39,7 @@ describe('Markdown Scripture notes', () => {
     const create = vi.spyOn(api, 'createNote').mockResolvedValue({ id: 'saved' });
     try {
       const { container } = render(<NotePanel open isLoggedIn />);
-      fireEvent.change(screen.getByRole('textbox', { name: 'Markdown editor' }), { target: { value: body } });
+      fireEvent.change(screen.getByRole('textbox', { name: 'Quick Note Markdown' }), { target: { value: body } });
       fireEvent.click(screen.getByRole('button', { name: /Preview code/ }));
       expect(container.querySelector('.wmde-markdown .verse-ref')).toHaveTextContent('John 3:17–4:3');
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));

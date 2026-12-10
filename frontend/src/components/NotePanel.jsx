@@ -110,6 +110,7 @@ export default function NotePanel({ open, onClose, isLoggedIn, onOpenInNotes }) 
               onChange={(v) => { setBody(v || ''); setSavedId(null); }}
               height={500}
               preview="edit"
+              textareaProps={{ 'aria-label': 'Quick Note Markdown' }}
               previewOptions={scriptureEditorPreview}
             />
           </div>
