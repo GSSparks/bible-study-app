@@ -5,6 +5,7 @@ import { BibleReadingLayoutContext } from '../contexts/BibleReadingLayoutContext
 import useScriptureNotes from '../hooks/useScriptureNotes.js';
 import { getAdjacentChapter, BIBLE_BOOKS } from '../utils/bibleBooks.js';
 import { parseVerseTokens, collectStrongsKeys } from '../utils/parseInterlinear.js';
+import { verseFocusIndex, verseFocusPoints } from '../utils/verseFocus.js';
 import { annotateCodexRefs } from '../utils/codexAnnotate.js';
 import VerseCommentaryEditor from './VerseCommentaryEditor.jsx';
 import VerseNotesPopup from './VerseNotesPopup.jsx';
@@ -483,64 +484,98 @@ export default function ReaderPane({
 
   // ── scroll tracker ───────────────────────────────────────────────────────
 
+  const scrollNavigateRef = useRef(null);
+  useLayoutEffect(() => {
+    scrollNavigateRef.current = onScrollNavigate || onNavigate;
+  }, [onScrollNavigate, onNavigate]);
+
   useEffect(() => {
-    if (!focusMode) return;
-    const emit = onScrollNavigate || onNavigate;
-    if (!emit) return;
+    const container = actualScrollRef.current;
+    if (!focusMode || !container) return;
     let raf = null;
     let endTimer = null;
+    let wheelScrollTop = null;
 
-    function evaluate() {
-      if (programmaticActive.current) return;
-      if (actualScrollRef.current?.scrollTop === reflowScrollTop.current) return;
-      reflowScrollTop.current = null;
-      // User is manually scrolling — cancel any deferred programmatic scroll
-      pendingScroll.current = false;
-      const container = actualScrollRef.current;
-      if (!container) return;
-      const containerTop = container.getBoundingClientRect().top;
-      const threshold = container.clientHeight * 0.35;
-      let bestKey = null, bestY = -Infinity, fallbackKey = null, fallbackY = Infinity;
-      for (const [key, el] of verseRefs.current) {
-        const relTop = el.getBoundingClientRect().top - containerTop;
-        if (relTop <= threshold && relTop > bestY) { bestY = relTop; bestKey = key; }
-        if (relTop > threshold && relTop < fallbackY) { fallbackY = relTop; fallbackKey = key; }
-      }
-      const verseKey = bestKey || fallbackKey;
-      if (!verseKey || verseKey === lastEmittedKey.current) return;
+    function focusVerse(verseKey) {
+      const emit = scrollNavigateRef.current;
+      if (!emit || !verseKey || verseKey === lastEmittedKey.current) return;
       lastEmittedKey.current = verseKey;
-      const parts = verseKey.split('-');
-      const refString = `${parts.slice(0, -2).join('-')} ${parts[parts.length - 2]}:${parts[parts.length - 1]}`;
       if (!secondary) {
-        scrollEmittedRefs.current.add(refString);
-        emit(refString);
+        const ref = verseKeyToRef(verseKey);
+        scrollEmittedRefs.current.add(ref);
+        emit(ref);
       }
       setFocusedVerseKey(verseKey);
     }
 
+    function focusLine() {
+      return container.getBoundingClientRect().top + container.clientHeight * 0.35;
+    }
+
+    function focusPoints() {
+      return verseFocusPoints(scrollContainerRef.current.querySelectorAll('[data-versekey]'));
+    }
+
+    function evaluate() {
+      if (programmaticActive.current || container.scrollTop === reflowScrollTop.current ||
+          container.scrollTop === wheelScrollTop) return;
+      reflowScrollTop.current = null;
+      wheelScrollTop = null;
+      pendingScroll.current = false;
+      const points = focusPoints();
+      focusVerse(points[verseFocusIndex(points, focusLine())]?.key);
+    }
+
+    function onWheel(event) {
+      if (!scrollNavigateRef.current || !event.cancelable || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const { deltaMode, deltaX, deltaY } = event;
+      if (Math.abs(deltaY) <= Math.abs(deltaX)) return;
+
+      const points = focusPoints();
+      const line = focusLine();
+      const steppedIndex = container.scrollTop === wheelScrollTop
+        ? points.findIndex(({ key }) => key === lastEmittedKey.current)
+        : -1;
+      const current = steppedIndex >= 0 ? steppedIndex : verseFocusIndex(points, line);
+      const step = Math.sign(deltaY);
+      const adjacent = points[current + step];
+      if (!adjacent) return;
+
+      // Pixel-mode wheels can jump over short verses; line/page-mode wheels
+      // use browser-dependent distances. Keep a wheel step to one verse when
+      // it would otherwise jump, while allowing scrolling within a long verse.
+      const lineHeight = parseFloat(getComputedStyle(container).lineHeight) || 24;
+      const pixels = deltaY * (deltaMode === 1 ? lineHeight : deltaMode === 2 ? container.clientHeight : 1);
+      const projected = verseFocusIndex(points, line + pixels);
+      if (Math.abs(projected - current) < (deltaMode === 0 ? 2 : 1)) return;
+
+      event.preventDefault();
+      pendingScroll.current = false;
+      programmaticActive.current = false;
+      const nextAfter = points[current + step + 1];
+      const inset = nextAfter ? Math.min(1, (nextAfter.top - adjacent.top) / 2) : 1;
+      container.scrollTop += adjacent.top + inset - line;
+      wheelScrollTop = container.scrollTop;
+      focusVerse(adjacent.key);
+    }
+
     function onScroll() {
-      // Throttle live updates to one per animation frame
       if (!raf) {
         raf = requestAnimationFrame(() => { raf = null; evaluate(); });
       }
-      // Final evaluation after scroll settles — fixes cases where the rAF snapshot
-      // landed mid-animation on the wrong verse (e.g. one scroll-wheel click)
       clearTimeout(endTimer);
       endTimer = setTimeout(evaluate, 100);
     }
 
-    const timer = setTimeout(() => {
-      const c = actualScrollRef.current;
-      if (c) c.addEventListener('scroll', onScroll, { passive: true });
-    }, 50);
+    container.addEventListener('scroll', onScroll, { passive: true });
+    container.addEventListener('wheel', onWheel, { passive: false });
     return () => {
-      clearTimeout(timer);
       clearTimeout(endTimer);
-      const c = actualScrollRef.current;
-      if (c) c.removeEventListener('scroll', onScroll);
+      container.removeEventListener('scroll', onScroll);
+      container.removeEventListener('wheel', onWheel);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [focusMode, onNavigate, onScrollNavigate, secondary]);
+  }, [focusMode, secondary]);
 
   // ── scroll position compensation after prepend / trim ───────────────────
   // Runs synchronously after commit so the correction is invisible to the user.

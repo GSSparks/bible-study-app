@@ -155,6 +155,10 @@ describe('Bible reading layout', () => {
         });
       });
 
+      renderedVerses.forEach(el => {
+        el.getClientRects = () => [{ top: el.getBoundingClientRect().top, height: 24 }];
+      });
+
       await waitFor(() => {
         scrollport.scrollTop = 20;
         fireEvent.scroll(scrollport);
@@ -187,4 +191,59 @@ describe('Bible reading layout', () => {
       codex.mockRestore();
     }
   });
+  it.each([
+    ['paragraph', [80, 80, 104, 128], 0, 120],
+    ['verse-by-verse', [80, 104, 128, 152], 1, 3],
+  ])('highlights consecutive verses on coarse wheel steps in %s', async (layout, starts, deltaMode, deltaY) => {
+    const verses = [1, 2, 3, 4].map(verseNr => ({
+      bibleBookShortTitle: 'Luke', chapter: 23, verseNr, absoluteVerseNr: verseNr, content: `Text for verse ${verseNr}`,
+    }));
+    const passage = vi.spyOn(api, 'getPassage').mockImplementation(async (_module, ref) => ({
+      verses: ref === 'Luke 23' ? verses : [],
+    }));
+    const highlights = vi.spyOn(api, 'listHighlights').mockResolvedValue([]);
+    const codex = vi.spyOn(api, 'listCodexEntries').mockResolvedValue([]);
+    const onScrollNavigate = vi.fn();
+    vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+
+    try {
+      const { container } = render(
+        <BibleReadingLayoutContext.Provider value={layout}>
+          <ReaderPane module="KJV" reference="Luke 23" focusMode onScrollNavigate={onScrollNavigate} />
+        </BibleReadingLayoutContext.Provider>,
+      );
+      await screen.findByText('Text for verse 4');
+      const body = container.querySelector('.bible-reader-text');
+      const scrollport = body.parentElement;
+      const rows = [...body.querySelectorAll('[data-versekey]')];
+      Object.defineProperty(scrollport, 'clientHeight', { value: 100 });
+      rows.forEach((row, index) => {
+        row.getClientRects = () => [{ top: starts[index] - scrollport.scrollTop, height: 24 }];
+      });
+      scrollport.scrollTop = 45;
+      fireEvent.scroll(scrollport);
+      await waitFor(() => expect(rows[0]).toHaveClass('bg-brass/10'));
+
+      const wheel = (amount) => fireEvent.wheel(scrollport, { deltaMode, deltaY: amount, cancelable: true });
+      expect(wheel(deltaY)).toBe(false);
+      expect(rows[1]).toHaveClass('bg-brass/10');
+      fireEvent.scroll(scrollport);
+      expect(wheel(deltaY)).toBe(false);
+      expect(rows[2]).toHaveClass('bg-brass/10');
+      expect(rows[1]).not.toHaveClass('bg-brass/10');
+      expect(wheel(-deltaY)).toBe(false);
+      expect(rows[1]).toHaveClass('bg-brass/10');
+      expect(onScrollNavigate.mock.calls.map(([ref]) => ref))
+        .toEqual(['Luke 23:1', 'Luke 23:2', 'Luke 23:3', 'Luke 23:2']);
+      expect(fireEvent.wheel(scrollport, {deltaY: 120, ctrlKey: true, cancelable: true})).toBe(true);
+      expect(fireEvent.wheel(scrollport, {deltaY: 1, cancelable: true})).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+      passage.mockRestore();
+      highlights.mockRestore();
+      codex.mockRestore();
+    }
+  });
+
 });
