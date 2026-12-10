@@ -158,7 +158,7 @@ All three require a logged-in account with AI enabled and an active provider wit
 
 ### AI providers
 
-Open **Admin → AI** and choose **OpenAI** or **Anthropic** under **Provider to configure**. Enter a model ID and API key, then use **Test Connection** to verify the key and model with a short generation request. Choose the **Active provider** and select **Save Configuration**. The other provider keeps its saved key and model. Use the password field to replace a key, or select **Remove key** to clear the saved key and disable the environment fallback for that provider.
+Open **Admin → AI** and choose **OpenAI** or **Anthropic** under **Active Provider**. The model dropdown starts with suggested choices and loads the models available to the saved key or the key you enter. Select a model and use **Test Connection** to verify the key and model with a short generation request. Select **Save Configuration** to make the selected provider active. The other provider keeps its saved key and model. Use the password field to replace a key, or select **Remove key** to clear the saved key and disable the environment fallback for that provider.
 
 For OpenAI, use a model that supports the Responses API, text generation, and function calling for Scripture lookup. For Anthropic, use a Claude model that supports text and tool calls. Anthropic remains active by default and uses the existing environment settings. OpenAI requires an explicit model ID. ScriptKata uses the selected provider for each new request, including any Scripture lookup rounds, and surfaces provider failures directly.
 

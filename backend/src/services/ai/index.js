@@ -63,3 +63,14 @@ export async function testAiConnection(options) {
   });
   return { ok: true };
 }
+
+export async function listAiModels(options) {
+  validateOptions(options);
+  const settings = await resolveAiConfiguration(options);
+  if (!settings.apiKey) return { models: [] };
+  try {
+    return { models: await adapters[settings.provider](settings).listModels() };
+  } catch (error) {
+    throw safeProviderError(error, labels[settings.provider]);
+  }
+}

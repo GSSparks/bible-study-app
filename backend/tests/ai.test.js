@@ -4,12 +4,12 @@ import { config } from '../src/config.js';
 import { prisma } from '../src/db/prisma.js';
 import { getAiProvider } from '../src/services/ai/index.js';
 
-const sdk = vi.hoisted(() => ({ anthropic: vi.fn(), openai: vi.fn() }));
+const sdk = vi.hoisted(() => ({ anthropic: vi.fn(), openai: vi.fn(), openAiModels: vi.fn(), anthropicModels: vi.fn() }));
 vi.mock('@anthropic-ai/sdk', () => ({
-  default: class { messages = { create: sdk.anthropic }; },
+  default: class { messages = { create: sdk.anthropic }; get = sdk.anthropicModels; },
 }));
 vi.mock('openai', () => ({
-  default: class { responses = { create: sdk.openai }; },
+  default: class { responses = { create: sdk.openai }; models = { list: sdk.openAiModels }; },
 }));
 
 const settings = '/api/admin/ai';
@@ -88,6 +88,7 @@ describe('AI providers', () => {
     await loginAs(reader, 'reader', 'userpass123');
     for (const [client, status] of [[reader, 403], [createAuthAgent(app), 401]]) {
       await client.get(settings).expect(status);
+      await client.post(settings + '/models').send({ provider: 'openai' }).expect(status);
       await client.put(settings).send({ activeProvider: 'openai' }).expect(status);
       await client.post(settings + '/test').send({ provider: 'openai' }).expect(status);
     }
@@ -114,6 +115,41 @@ describe('AI providers', () => {
     expect(sdk.anthropic).not.toHaveBeenCalled();
     const saved = await agent.get(settings).expect(200);
     expect(saved.body.providers.openai.keySource).toBeNull();
+  });
+
+  it('lists general-purpose OpenAI models with a draft key without saving it', async () => {
+    const { agent } = await admin();
+    sdk.openAiModels.mockResolvedValue({
+      data: [
+        { id: 'gpt-6.2-sol-2026-12-01', created: 3 },
+        { id: 'gpt-image-2', created: 4 },
+        { id: 'gpt-6.2-sol', created: 2 },
+        { id: 'gpt-6-cyber', created: 5 },
+      ],
+    });
+    const res = await agent.post(settings + '/models').send({
+      provider: 'openai', apiKey: 'fixture-unsaved-model-key',
+    }).expect(200);
+    expect(res.body.models.map(({ id }) => id)).toEqual(['gpt-6.2-sol', 'gpt-6.2-sol-2026-12-01']);
+    expect((await agent.get(settings)).body.providers.openai.keySource).toBeNull();
+  });
+
+  it('includes Claude model labels and follows pagination', async () => {
+    const { agent } = await admin();
+    sdk.anthropicModels
+      .mockResolvedValueOnce({
+        data: [{ id: 'claude-first', display_name: 'Claude First' }],
+        has_more: true, last_id: 'claude-first',
+      })
+      .mockResolvedValueOnce({ data: [{ id: 'claude-second' }], has_more: false });
+    const res = await agent.post(settings + '/models').send({
+      provider: 'anthropic', apiKey: 'fixture-claude-model-key',
+    }).expect(200);
+    expect(res.body.models).toEqual([
+      { id: 'claude-first', label: 'Claude First' },
+      { id: 'claude-second', label: 'claude-second' },
+    ]);
+    expect(sdk.anthropicModels.mock.calls[1][1].query.after_id).toBe('claude-first');
   });
 
   it('replays tool calls and results with storage disabled', async () => {

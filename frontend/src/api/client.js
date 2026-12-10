@@ -193,6 +193,7 @@ export const api = {
   createUser: (payload) => request('/auth/users', { method: 'POST', body: JSON.stringify(payload) }),
   getAiConfiguration: () => request('/admin/ai'),
   saveAiConfiguration: (payload) => request('/admin/ai', { method: 'PUT', body: JSON.stringify(payload) }),
+  listAiModels: (payload, signal) => request('/admin/ai/models', { method: 'POST', body: JSON.stringify(payload), signal }),
   testAiConnection: (payload) => request('/admin/ai/test', { method: 'POST', body: JSON.stringify(payload) }),
   listUsers: () => request('/admin/users'),
   updateUser: (id, payload) => request(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),

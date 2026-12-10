@@ -14,6 +14,15 @@ export function createOpenAiProvider({ apiKey, model }, client = new OpenAI({
   apiKey, timeout: 60_000, maxRetries: 0, logLevel: 'off', baseURL: 'https://api.openai.com/v1',
 })) {
   return {
+    async listModels() {
+      const { data } = await client.models.list();
+      // The Models API returns IDs and creation dates without endpoint or capability metadata.
+      const studyModel = /^(?:gpt-[456](?:\.\d+)?(?:-(?:astra|sol|terra|luna|mini|nano|pro))?|gpt-4o(?:-mini)?|o[134](?:-mini|-pro)?)(?:-\d{4}-\d{2}-\d{2})?$/;
+      const snapshot = /-\d{4}-\d{2}-\d{2}$/;
+      return data.filter(({ id }) => studyModel.test(id))
+        .sort((a, b) => Number(snapshot.test(a.id)) - Number(snapshot.test(b.id)) || b.created - a.created)
+        .map(({ id }) => ({ id, label: id }));
+    },
     async complete({ system, messages, max_tokens, tools }) {
       const response = await client.responses.create({
         model,

@@ -3,7 +3,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import AdmZip from 'adm-zip';
 import { getAiConfiguration, saveAiConfiguration } from '../services/ai/configuration.js';
-import { testAiConnection } from '../services/ai/index.js';
+import { listAiModels, testAiConnection } from '../services/ai/index.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { getDbHealth, getUserMetrics, getContentMetrics } from '../services/metricsService.js';
 import { listVisibilityOverrides, setModuleAvailability } from '../services/moduleVisibilityService.js';
@@ -36,6 +36,13 @@ adminRouter.get('/ai', async (_req, res, next) => {
 adminRouter.put('/ai', async (req, res, next) => {
   try {
     res.json(await saveAiConfiguration(req.body ?? {}));
+  } catch (err) { next(err); }
+});
+
+adminRouter.post('/ai/models', async (req, res, next) => {
+  try {
+    const { provider, apiKey } = req.body ?? {};
+    res.json(await listAiModels({ provider, apiKey }));
   } catch (err) { next(err); }
 });
 
