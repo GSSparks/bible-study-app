@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import MDEditor from '@uiw/react-md-editor';
 import { ArrowUpRight, X } from 'lucide-react';
 import { api } from '../api/client.js';
+import { scriptureEditorPreview } from '../utils/rehypeVerseRefs.js';
 import '@uiw/react-md-editor/markdown-editor.css';
 import '@uiw/react-markdown-preview/markdown.css';
 
@@ -109,6 +110,7 @@ export default function NotePanel({ open, onClose, isLoggedIn, onOpenInNotes }) 
               onChange={(v) => { setBody(v || ''); setSavedId(null); }}
               height={500}
               preview="edit"
+              previewOptions={scriptureEditorPreview}
             />
           </div>
         ) : (

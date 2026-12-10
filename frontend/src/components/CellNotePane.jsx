@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MDEditor from '@uiw/react-md-editor';
+import { scriptureEditorPreview } from '../utils/rehypeVerseRefs.js';
 import { ChevronDown, Plus, Save, Trash2, Download } from 'lucide-react';
 import PassageNotesList from './PassageNotesList.jsx';
 import { api } from '../api/client.js';
@@ -362,7 +363,7 @@ export default function CellNotePane({ isLoggedIn = false, focusedReference = nu
           )}
 
           {selectedId && (
-            <MDEditor value={body} onChange={handleBodyChange} height="100%" preview="edit" />
+            <MDEditor value={body} onChange={handleBodyChange} height="100%" preview="edit" previewOptions={scriptureEditorPreview} />
           )}
         </div>
       </div>

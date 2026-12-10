@@ -5,14 +5,14 @@ import { rehypeVerseRefs } from '../utils/rehypeVerseRefs.js';
 import VerseHoverCard from './VerseHoverCard.jsx';
 
 export default function RichContent({ children, className = '', colorMode = 'dark', onVerseClick, onNavigate, bibleModule, tagsOnly = false }) {
-  const [hovered, setHovered] = useState(null); // { ref, rect }
+  const [hovered, setHovered] = useState(null);
   const closeTimer = useRef(null);
 
   if (!children?.trim()) return null;
 
   function scheduleClose() {
     clearTimeout(closeTimer.current);
-    closeTimer.current = setTimeout(() => setHovered(null), 150);
+    closeTimer.current = setTimeout(() => setHovered((current) => current?.pinned ? current : null), 150);
   }
 
   function cancelClose() {
@@ -20,18 +20,28 @@ export default function RichContent({ children, className = '', colorMode = 'dar
   }
 
   function handleClick(e) {
-    if (!onVerseClick) return;
-    const ref = e.target.closest('.verse-ref')?.dataset?.ref;
-    if (ref) onVerseClick(ref);
+    const span = e.target.closest('.verse-ref');
+    if (!span) return;
+    if (bibleModule && span.hasAttribute('data-cross-chapter')) {
+      cancelClose();
+      openPreview(span, true);
+    } else {
+      onVerseClick?.(span.dataset.ref);
+    }
+  }
+
+  function openPreview(span, pinned = false) {
+    setHovered({ ref: span.dataset.ref, label: span.textContent, rect: span.getBoundingClientRect(), pinned });
   }
 
   function handleMouseOver(e) {
+    if (hovered?.pinned) return;
     const span = e.target.closest('.verse-ref');
     if (span) {
       cancelClose();
       const ref = span.dataset.ref;
       if (hovered?.ref !== ref) {
-        setHovered({ ref, rect: span.getBoundingClientRect() });
+        openPreview(span);
       }
     } else if (hovered) {
       scheduleClose();
@@ -45,8 +55,8 @@ export default function RichContent({ children, className = '', colorMode = 'dar
       <div
         data-color-mode={colorMode}
         className={className}
-        onClick={onVerseClick ? handleClick : undefined}
-        onKeyDown={onVerseClick ? (event) => {
+        onClick={wantRefs ? handleClick : undefined}
+        onKeyDown={wantRefs ? (event) => {
           if (event.key === 'Enter' && event.target.matches('.verse-ref')) handleClick(event);
         } : undefined}
         onMouseOver={bibleModule ? handleMouseOver : undefined}
@@ -54,7 +64,7 @@ export default function RichContent({ children, className = '', colorMode = 'dar
       >
         <MDEditor.Markdown
           source={children}
-          rehypePlugins={[[rehypeVerseRefs, { tagsOnly: tagsOnly || !wantRefs, interactive: Boolean(onVerseClick) }]]}
+          rehypePlugins={[[rehypeVerseRefs, { tagsOnly: tagsOnly || !wantRefs, interactive: wantRefs }]]}
           components={{
             a: ({ href, children: linkChildren, ...props }) => {
               const isExternal = /^https?:\/\//.test(href || '');
@@ -70,9 +80,14 @@ export default function RichContent({ children, className = '', colorMode = 'dar
       {hovered && bibleModule && (
         <VerseHoverCard
           refStr={hovered.ref}
+          label={hovered.label}
           rect={hovered.rect}
           bibleModule={bibleModule}
-          onNavigate={onNavigate ?? onVerseClick}
+          onNavigate={(onNavigate ?? onVerseClick) && ((reference) => {
+            setHovered(null);
+            (onNavigate ?? onVerseClick)(reference);
+          })}
+          onClose={hovered.pinned ? () => setHovered(null) : undefined}
           onMouseEnter={cancelClose}
           onMouseLeave={scheduleClose}
         />

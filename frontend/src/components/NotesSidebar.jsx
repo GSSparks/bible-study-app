@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import MDEditor from '@uiw/react-md-editor';
+import { scriptureEditorPreview } from '../utils/rehypeVerseRefs.js';
 import MarkdownContent from './MarkdownContent.jsx';
 import { api } from '../api/client.js';
 import '@uiw/react-md-editor/markdown-editor.css';
@@ -150,7 +151,7 @@ export default function NotesSidebar({ reference, module, isLoggedIn }) {
             placeholder="Title (optional)"
             className="mb-3 w-full rounded border border-rule bg-ink px-3 py-2 text-sm text-parchment placeholder:text-muted focus:border-brass focus:outline-none"
           />
-          <MDEditor value={body} onChange={(v) => setBody(v || '')} height={220} preview="edit" />
+          <MDEditor value={body} onChange={(v) => setBody(v || '')} height={220} preview="edit" previewOptions={scriptureEditorPreview} />
           <div className="mt-3 flex justify-end gap-2">
             <button onClick={() => setEditingId(null)} className="text-xs text-muted hover:text-parchment">
               cancel

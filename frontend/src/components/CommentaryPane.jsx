@@ -345,6 +345,9 @@ export default function CommentaryPane({
           showNoteButton={false}
           className="markdown-body markdown-body-page space-y-3 font-display text-base leading-relaxed text-pageText"
           onClick={handleContentClick}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && event.target.matches('.verse-ref[role="link"]')) handleContentClick(event);
+            }}
           onMouseUp={handleContentMouseUp}
           onMouseOver={handleContentMouseOver}
           onMouseLeave={scheduleHoverClose}

@@ -276,7 +276,11 @@ export default function AppShell({ auth }) {
   const activeItem = allItems.find((item) => item.key === activeView) || allItems[0];
 
   return (
-    <ScriptureNavigationContext.Provider value={{ bibleModule: defaultBibleModule, onNavigate: openBiblePanel }}>
+    <ScriptureNavigationContext.Provider value={{
+      bibleModule: defaultBibleModule,
+      onNavigate: openBiblePanel,
+      onOpenInCell: (reference) => openInPassages(null, reference),
+    }}>
     <div className="flex min-h-0 bg-ink text-parchment" style={{ height: '100dvh' }}>
       {auth.user && scriptureWarnings.length > 0 && (
         <div role="status" className="fixed inset-x-3 top-3 z-[100] mx-auto flex max-w-md items-start gap-3 rounded border border-brass bg-ink p-3 text-sm shadow">

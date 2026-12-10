@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import MDEditor from '@uiw/react-md-editor';
+import { scriptureEditorPreview } from '../utils/rehypeVerseRefs.js';
 import { Bot, ChevronLeft, Download, ExternalLink, Plus, Search, StickyNote, Trash2, X } from 'lucide-react';
 import { api } from '../api/client.js';
 import '@uiw/react-md-editor/markdown-editor.css';
@@ -483,7 +484,7 @@ function NoteEditorPanel({ open, editingId, editTitle, setEditTitle, editBody, s
             placeholder="Title (optional)"
             className="mb-4 w-full bg-transparent font-display text-2xl text-pageText placeholder:text-pageMuted/40 focus:outline-none"
           />
-          <MDEditor value={editBody} onChange={(v) => setEditBody(v || '')} height={500} preview="edit" />
+          <MDEditor value={editBody} onChange={(v) => setEditBody(v || '')} height={500} preview="edit" previewOptions={scriptureEditorPreview} />
         </div>
       </div>
     </>

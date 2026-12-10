@@ -1,7 +1,7 @@
 import { marked } from 'marked';
 import { prisma } from '../db/prisma.js';
 import { toOsis, splitOsisSequence } from './referenceParser.js';
-import { getMarkdownScripture } from './markdownScripture.js';
+import { getMarkdownScripture, renderScriptureMarkdown } from './markdownScripture.js';
 
 /**
  * Personal modules are how saved word studies and text-connected
@@ -312,7 +312,7 @@ export async function getPersonalPassage(moduleCode, humanReference, userId) {
       bibleBookShortTitle: point.book,
       chapter: point.chapter,
       verseNr: point.verse,
-      content: `<h4 class="mb-1 font-sans text-sm text-brass">${escapeHtml(note.title || '')}</h4>${marked.parse(note.body || '')}`,
+      content: `<h4 class="mb-1 font-sans text-sm text-brass">${escapeHtml(note.title || '')}</h4>${renderScriptureMarkdown(note.body || '')}`,
       titles: [],
     };
   });

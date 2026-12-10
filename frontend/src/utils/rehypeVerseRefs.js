@@ -1,20 +1,12 @@
 import { visit, SKIP } from 'unist-util-visit';
 import { bcv_parser } from 'bible-passage-reference-parser/esm/bcv_parser.js';
 import * as english from 'bible-passage-reference-parser/esm/lang/en.js';
+import { parseExplicitScripture } from '../../../backend/src/services/explicitScripture.mjs';
+import { scriptureReaderReference } from './scriptureReference.js';
 
 const parser = new bcv_parser(english);
+parser.set_options({ osis_compaction_strategy: 'bcv', book_alone_strategy: 'full' });
 const SCRIPTURE_TAG = /\[\[([^\[\]\r\n]*)\]\](?![\[(])/g;
-
-function validScripture(reference) {
-  const parsed = reference.length <= 500 && /\d/.test(reference) ? parser.parse(reference).osis_and_indices() : [];
-  if (parsed.length !== 1 || parsed[0].indices[0] !== 0 ||
-      parsed[0].indices[1] !== reference.length || !parsed[0].osis || parsed[0].osis.includes(',')) return false;
-  const end = reference.match(/[-–—]\s*((?:[1-3]\s*)?[\p{L}. ]+\s+)?(\d+)(?::(\d+))?$/u);
-  if (!end) return true;
-  const [, chapter, verse] = parsed[0].osis.split('-').at(-1).split('.');
-  return end[3] ? Number(chapter) === Number(end[2]) && Number(verse) === Number(end[3])
-    : Number(reference.slice(0, end.index).includes(':') && !end[1] ? verse : chapter) === Number(end[2]);
-}
 
 function explicitReferences(node, source) {
   const start = node.position?.start.offset;
@@ -29,8 +21,8 @@ function explicitReferences(node, source) {
     cursor = offset + tag[0].length;
     const escapes = raw.slice(0, tag.index).match(/\\+$/)?.[0].length ?? 0;
     const reference = tag[1].trim();
-    const valid = escapes % 2 === 0 && validScripture(reference);
-    matches.push({ start: offset, end: cursor, reference: valid ? reference : null });
+    const osis = escapes % 2 === 0 ? parseExplicitScripture(parser, reference) : null;
+    matches.push({ start: offset, end: cursor, reference, osis, tagged: true });
   }
   return matches;
 }
@@ -46,8 +38,14 @@ const BOOKS =
   'Ephesians|Eph|Philippians|Phil|Colossians|Col|Titus|Philemon|Phlm|Hebrews|Heb|' +
   'James|Jas|Jude|Revelation|Rev';
 
+const VERSE_NUMBER = String.raw`(?:[ \t]*:[ \t]*\d+)?`;
+const RANGE = String.raw`[ \t]*[-\u2013\u2014][ \t]*\d+`;
+// Skip a partial match when the following punctuation still looks like a range.
+const REFERENCE_END = String.raw`\b(?![ \t]*:[ \t]*[\d:]|[ \t]*[-\u2013\u2014][ \t]*[-\u2013\u2014\d:])` +
+  String.raw`(?![-\u2013\u2014][ \t]*(?:$|[,.;!?\]()]))`;
 const VERSE_RE = new RegExp(
-  `\\b((?:${BOOKS}))\\s+(\\d+)(?::(\\d+)(?:[\\-\\u2013](\\d+))?)?\\b`,
+  `\\b(?:${BOOKS})\\s+\\d+${VERSE_NUMBER}` +
+  `(?:${RANGE}${VERSE_NUMBER}${REFERENCE_END}(?![ \\t]*:)|${REFERENCE_END})`,
   'g'
 );
 
@@ -64,16 +62,26 @@ export function rehypeVerseRefs({ tagsOnly = false, interactive = false } = {}) 
       const tags = explicitReferences(node, String(file.value ?? ''));
       const ordinary = tagsOnly ? [] : [...text.matchAll(VERSE_RE)]
         .filter((match) => !tags.some((tag) => match.index < tag.end && match.index + match[0].length > tag.start))
-        .map((match) => ({ start: match.index, end: match.index + match[0].length, reference: match[0] }));
-      for (const match of [...tags.filter((tag) => tag.reference), ...ordinary].sort((a, b) => a.start - b.start)) {
+        .map((match) => ({
+          start: match.index,
+          end: match.index + match[0].length,
+          reference: match[0],
+          osis: parseExplicitScripture(parser, match[0]),
+        }));
+      for (const match of [...tags, ...ordinary].filter((item) => item.osis).sort((a, b) => a.start - b.start)) {
         if (match.start > lastIndex) {
           newNodes.push({ type: 'text', value: text.slice(lastIndex, match.start) });
         }
+        const [first, last = first] = match.osis.split('-');
+        const crossChapter = first.slice(0, first.lastIndexOf('.')) !== last.slice(0, last.lastIndexOf('.'));
+        const target = match.tagged || crossChapter ? scriptureReaderReference(match.osis) : match.reference;
         newNodes.push({
           type: 'element',
           tagName: 'span',
           properties: {
-            className: ['verse-ref'], 'data-ref': match.reference,
+            className: ['verse-ref'],
+            'data-ref': target,
+            ...(crossChapter ? { 'data-cross-chapter': '' } : {}),
             ...(interactive ? { role: 'link', tabIndex: 0 } : {}),
           },
           children: [{ type: 'text', value: match.reference }],
@@ -91,3 +99,5 @@ export function rehypeVerseRefs({ tagsOnly = false, interactive = false } = {}) 
     });
   };
 }
+
+export const scriptureEditorPreview = { rehypePlugins: [[rehypeVerseRefs, { tagsOnly: true }]] };

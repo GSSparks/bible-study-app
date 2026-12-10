@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import MDEditor from '@uiw/react-md-editor';
+import { scriptureEditorPreview } from '../utils/rehypeVerseRefs.js';
 import { api, getNoteVersion, subscribeToNoteChanges } from '../api/client.js';
 import RichContent from './RichContent.jsx';
 
@@ -114,7 +115,8 @@ export default function PassageNotesList({
                   className="w-full rounded border border-pageBorder bg-page px-2 py-1 text-sm"
                   onChange={(event) => setDraft(note, { ...draft, title: event.target.value })} />
                 <MDEditor value={draft.body} onChange={(body) => setDraft(note, { ...draft, body: body ?? '' })}
-                  textareaProps={{ 'aria-label': 'Note Markdown', disabled: busy }} preview="edit" height={150} />
+                  textareaProps={{ 'aria-label': 'Note Markdown', disabled: busy }} preview="edit" height={150}
+                  previewOptions={scriptureEditorPreview} />
                 <div className="flex gap-3 text-xs text-pageAccent">
                   <button type="button" disabled={busy} onClick={() => run(async () => {
                     await api.updateNote(note.id, { title: draft.title.trim() || null, body: draft.body });
