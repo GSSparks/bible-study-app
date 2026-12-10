@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { promises as fs } from 'fs';
 import path from 'path';
 import AdmZip from 'adm-zip';
+import { getAiConfiguration, saveAiConfiguration } from '../services/ai/configuration.js';
+import { listAiModels, testAiConnection } from '../services/ai/index.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { getDbHealth, getUserMetrics, getContentMetrics } from '../services/metricsService.js';
 import { listVisibilityOverrides, setModuleAvailability } from '../services/moduleVisibilityService.js';
@@ -19,6 +21,37 @@ export const adminRouter = Router();
 // per-route: nothing added here later can accidentally end up
 // unprotected by forgetting its own requireAdmin call.
 adminRouter.use(requireAdmin);
+
+adminRouter.use('/ai', (_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
+
+adminRouter.get('/ai', async (_req, res, next) => {
+  try {
+    res.json(await getAiConfiguration());
+  } catch (err) { next(err); }
+});
+
+adminRouter.put('/ai', async (req, res, next) => {
+  try {
+    res.json(await saveAiConfiguration(req.body ?? {}));
+  } catch (err) { next(err); }
+});
+
+adminRouter.post('/ai/models', async (req, res, next) => {
+  try {
+    const { provider, apiKey } = req.body ?? {};
+    res.json(await listAiModels({ provider, apiKey }));
+  } catch (err) { next(err); }
+});
+
+adminRouter.post('/ai/test', async (req, res, next) => {
+  try {
+    const { provider, model, apiKey } = req.body ?? {};
+    res.json(await testAiConnection({ provider, model, apiKey }));
+  } catch (err) { next(err); }
+});
 
 // GET /api/admin/metrics
 adminRouter.get('/metrics', async (req, res, next) => {

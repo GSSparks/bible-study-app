@@ -608,6 +608,7 @@ export default function PassageGuidePane({ reference, module, isLoggedIn, pendin
             // Assistant — full-width, same rendering as old PassageGuidePane
             return (
               <div key={i} className="group mb-6">
+                <p className="mb-1 text-xs text-pageMuted">AI-generated study content</p>
                 <MarkdownContent className="markdown-body-page font-display text-base leading-relaxed text-pageText">{m.content}</MarkdownContent>
                 <div className="mt-1 flex gap-3 opacity-0 transition-opacity group-hover:opacity-100">
                   <button
