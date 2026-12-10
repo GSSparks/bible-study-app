@@ -154,7 +154,13 @@ The assistant and study tools live in the Passage Guide pane and the AI Companio
 - **Word Study** — click a Strong's-tagged word → takes the dictionary gloss, morphology, and every occurrence of that word across the whole Bible as context, then generates a structured study. Saved to My Word Studies with one click.
 - **Phrase Study** — select any text span → study by exact English wording or by the underlying Strong's sequence (matches the original words regardless of translation).
 
-All three require `ANTHROPIC_API_KEY` and a logged-in account.
+All three require `ANTHROPIC_API_KEY` and a logged-in account with AI access. The Study Assistant, Passage Guide, Word and Phrase Study, and lesson drafts can use your saved profile bio to personalize responses.
+
+### AI privacy
+
+When you use a personalized AI feature, ScriptKata may send your saved bio, including any beliefs and preferences you entered, to the server's configured external AI provider. The provider handles that data under its own policies. You can clear your bio in Settings to stop sending it on future requests while keeping AI features enabled. **Account → AI features → Opt out** disables AI generation for your account. Shared Codex entries and generated banners do not use your bio.
+
+Your account data export includes your saved bio, and account deletion removes it from ScriptKata. Clearing your bio does not change earlier AI replies. Data already sent to a provider is subject to that provider's retention policies.
 
 ## Books
 

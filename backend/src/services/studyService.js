@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { sendPersonalizedAiRequest, withAiProfile } from './aiProfileContext.js';
 import { config } from '../config.js';
 import { prisma } from '../db/prisma.js';
 import { getScriptorium } from './scriptoriumService.js';
@@ -509,7 +510,7 @@ const MAX_WEEK_COUNT = 26;
  * title/body are still a useful starting draft either way, and the
  * leader can fill in the reference by hand.
  */
-export async function generateLessonDrafts(studyId, callerId, { topic, weekCount, module, outline }) {
+export async function generateLessonDrafts(studyId, callerId, { topic, weekCount, module, outline, profileBio }) {
   await assertCanEditStudy(studyId, callerId);
 
   if (!anthropic) {
@@ -552,12 +553,11 @@ export async function generateLessonDrafts(studyId, callerId, { topic, weekCount
       'Respond with ONLY the markdown — no preamble, no explanation, no code fences.',
     ].join('\n');
 
-    const response = await anthropic.messages.create({
+    const response = await sendPersonalizedAiRequest((request) => anthropic.messages.create(request), {
       model: config.anthropicModel,
       max_tokens: 4096,
-      system,
-      messages: [{ role: 'user', content: 'Generate the study guide now.' }],
-    });
+      ...withAiProfile({ system, messages: [{ role: 'user', content: 'Generate the study guide now.' }] }, profileBio),
+    }, profileBio);
 
     const body = response.content
       .filter((b) => b.type === 'text')
@@ -606,12 +606,11 @@ export async function generateLessonDrafts(studyId, callerId, { topic, weekCount
     'through the material in a sensible sequence.',
   ].join('\n');
 
-  const response = await anthropic.messages.create({
+  const response = await sendPersonalizedAiRequest((request) => anthropic.messages.create(request), {
     model: config.anthropicModel,
     max_tokens: 4096,
-    system,
-    messages: [{ role: 'user', content: `Generate the ${count}-week study plan now.` }],
-  });
+    ...withAiProfile({ system, messages: [{ role: 'user', content: `Generate the ${count}-week study plan now.` }] }, profileBio),
+  }, profileBio);
 
   const text = response.content
     .filter((block) => block.type === 'text')

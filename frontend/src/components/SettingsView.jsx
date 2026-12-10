@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.js';
 import Avatar from './Avatar.jsx';
 
+const MAX_BIO_LENGTH = 1000;
+
 export default function SettingsView({ user, onUserUpdate, onOpenChangePassword, defaultBibleModule, onSetDefaultBibleModule, defaultCommentaryModule, onSetDefaultCommentaryModule, defaultDictionaryModule, onSetDefaultDictionaryModule }) {
   const username = user?.username ?? '';
 
@@ -267,12 +269,16 @@ export default function SettingsView({ user, onUserUpdate, onOpenChangePassword,
               <textarea
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
-                maxLength={300}
+                maxLength={MAX_BIO_LENGTH}
+                aria-describedby="bio-count bio-description"
                 rows={3}
                 className="w-full resize-none rounded border border-rule bg-ink px-3 py-2 text-sm text-parchment placeholder:text-muted focus:border-brass focus:outline-none"
               />
-              <span className="mt-0.5 block text-right text-xs text-muted">{bio.length} / 300</span>
             </label>
+            <div className="-mt-2 mb-3 text-xs text-muted">
+              <div id="bio-count" className="text-right">{bio.length} / {MAX_BIO_LENGTH}</div>
+              <p id="bio-description" className="mt-1">Describe your background, beliefs, Bible study interests, and preferences. When AI features are enabled, this information is used to personalize AI responses.</p>
+            </div>
 
             {profileError && <p className="mb-2 text-xs text-red-400">{profileError}</p>}
             <button
@@ -307,12 +313,12 @@ export default function SettingsView({ user, onUserUpdate, onOpenChangePassword,
             </button>
           </div>
           {exportError && <p className="mb-3 text-xs text-red-400">{exportError}</p>}
-          {user?.aiEnabled && (
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-xs text-parchment">AI features</div>
-                <div className="text-xs text-muted">{aiOptOut ? 'Opted out — AI assistant and tools are disabled' : 'Enabled — opt out to disable AI features for your account'}</div>
-              </div>
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-xs text-parchment">AI features</div>
+              <div className="text-xs text-muted">{user?.aiEnabled && !aiOptOut ? 'Enabled' : 'Disabled'}</div>
+            </div>
+            {user?.aiEnabled && (
               <button
                 type="button"
                 onClick={handleAiToggle}
@@ -321,8 +327,8 @@ export default function SettingsView({ user, onUserUpdate, onOpenChangePassword,
               >
                 {aiToggleSaving ? '…' : aiOptOut ? 'Re-enable' : 'Opt out'}
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         {/* Reading */}

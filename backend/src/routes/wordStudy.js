@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { getAiProfileBio } from '../services/aiProfileContext.js';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { buildWordStudyContext, askWordStudy } from '../services/contextBuilder.js';
 import { requireLogin, requireAiEnabled } from '../middleware/auth.js';
@@ -46,7 +47,7 @@ wordStudyRouter.post('/ask', aiLimiter, async (req, res, next) => {
     if (!context) {
       return res.status(400).json({ error: 'context is required' });
     }
-    const result = await askWordStudy({ context });
+    const result = await askWordStudy({ context, profileBio: getAiProfileBio(req.user) });
     res.json(result);
   } catch (err) {
     next(err);

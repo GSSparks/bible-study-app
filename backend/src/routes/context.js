@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { getAiProfileBio } from '../services/aiProfileContext.js';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { buildPassageContext, askStudyAssistant } from '../services/contextBuilder.js';
 import { prisma } from '../db/prisma.js';
@@ -60,7 +61,7 @@ contextRouter.post('/ask', aiLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'context and messages[] are required' });
     }
 
-    const { reply } = await askStudyAssistant({ context, messages });
+    const { reply } = await askStudyAssistant({ context, messages, profileBio: getAiProfileBio(req.user) });
 
     const updatedMessages = [...messages, { role: 'assistant', content: reply }];
     const firstPassage = context.passages[0];
