@@ -154,6 +154,7 @@ export default function ReaderPane({
   secondary = false,
 }) {
   const readingLayout = useContext(BibleReadingLayoutContext);
+  const verseByVerse = readingLayout === 'verse-by-verse';
   const [verses, setVerses] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -973,31 +974,34 @@ export default function ReaderPane({
                           else verseRefs.current.delete(verseKey);
                         }}
                         className={[
-                          'inline-flex flex-wrap items-start gap-x-1.5 gap-y-2',
+                          'bible-verse-row bible-verse-interlinear inline-flex flex-wrap items-start gap-x-1.5 gap-y-2',
                           hlEntry ? HIGHLIGHT_BG[hlEntry.color] : '',
                           isFocused ? 'bg-brass/10' : '',
                         ].filter(Boolean).join(' ')}
                       >
                         <sup data-verse-number="true" className="mt-1 cursor-pointer select-none text-xs text-pageAccent hover:text-brass">{v.verseNr}</sup>
-                        {renderNoteIndicator(v, verseKey)}
-                        {tokens.map((tok, ti) =>
-                          tok.type === 'text' ? (
-                            <span key={ti} className="font-display text-sm text-pageText">{tok.text}</span>
-                          ) : (
-                            <span key={ti} className="inline-flex flex-col items-center gap-0.5 text-center">
-                              <span className="font-display text-sm leading-snug text-pageText">{tok.word}</span>
-                              <button
-                                className="font-mono text-micro leading-none text-verdigris hover:text-brass"
-                                onClick={(e) => { e.stopPropagation(); onStrongsClick?.(tok.strong, e, tok.morph, tok.word, module); }}
-                              >
-                                {tok.strong.split(',')[0]}
-                              </button>
-                              <span className="text-micro leading-none italic text-pageMuted">
-                                {strongsCache.get(tok.strong.split(',')[0]) ?? '…'}
+                        {!verseByVerse && renderNoteIndicator(v, verseKey)}
+                        <span className="bible-verse-body">
+                          {tokens.map((tok, ti) =>
+                            tok.type === 'text' ? (
+                              <span key={ti} className="font-display text-sm text-pageText">{tok.text}</span>
+                            ) : (
+                              <span key={ti} className="inline-flex flex-col items-center gap-0.5 text-center">
+                                <span className="font-display text-sm leading-snug text-pageText">{tok.word}</span>
+                                <button
+                                  className="font-mono text-micro leading-none text-verdigris hover:text-brass"
+                                  onClick={(e) => { e.stopPropagation(); onStrongsClick?.(tok.strong, e, tok.morph, tok.word, module); }}
+                                >
+                                  {tok.strong.split(',')[0]}
+                                </button>
+                                <span className="text-micro leading-none italic text-pageMuted">
+                                  {strongsCache.get(tok.strong.split(',')[0]) ?? '…'}
+                                </span>
                               </span>
-                            </span>
-                          )
-                        )}
+                            )
+                          )}
+                          {verseByVerse && renderNoteIndicator(v, verseKey)}
+                        </span>
                       </span>
                     );
                   })}
@@ -1017,14 +1021,17 @@ export default function ReaderPane({
                           else verseRefs.current.delete(verseKey);
                         }}
                         className={[
-                          'rounded',
+                          'bible-verse-row rounded',
                           hlEntry ? HIGHLIGHT_BG[hlEntry.color] : '',
                           isFocused ? 'bg-brass/10' : '',
                         ].filter(Boolean).join(' ')}
                       >
                         <sup data-verse-number="true" className="mr-1 cursor-pointer select-none text-xs text-pageAccent hover:text-brass">{v.verseNr}</sup>
-                        {renderNoteIndicator(v, verseKey)}
-                        <span dangerouslySetInnerHTML={{ __html: annotateCodexRefs(v.content, codexEntries) }} />{' '}
+                        {!verseByVerse && renderNoteIndicator(v, verseKey)}
+                        <span className="bible-verse-body">
+                          <span dangerouslySetInnerHTML={{ __html: annotateCodexRefs(v.content, codexEntries) }} />
+                          {verseByVerse && renderNoteIndicator(v, verseKey)}
+                        </span>{' '}
                       </span>
                     );
                   })}

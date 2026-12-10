@@ -5,7 +5,7 @@ import { BibleReadingLayoutContext } from '../contexts/BibleReadingLayoutContext
 import ReaderPane from '../components/ReaderPane.jsx';
 
 describe('Scripture note indicators', () => {
-  it('updates two translations without reloading the passage and opens all verse notes', async () => {
+  it.each(['paragraph', 'verse-by-verse'])('opens verse notes and updates two translations in %s mode without refetching', async (layout) => {
     const verses = [16, 17].map((verseNr) => ({
       bibleBookShortTitle: 'John', chapter: 3, verseNr, content: 'Verse text',
     }));
@@ -25,10 +25,12 @@ describe('Scripture note indicators', () => {
     });
 
     try {
-      render(<>
-        <ReaderPane module="KJV" reference="John 3" isLoggedIn />
-        <ReaderPane module="BSB" reference="John 3" isLoggedIn interlinearMode />
-      </>);
+      render(
+        <BibleReadingLayoutContext.Provider value={layout}>
+          <ReaderPane module="KJV" reference="John 3" isLoggedIn />
+          <ReaderPane module="BSB" reference="John 3" isLoggedIn interlinearMode />
+        </BibleReadingLayoutContext.Provider>,
+      );
       await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url.startsWith('/api/notes/scripture?'))).toHaveLength(2));
       expect(screen.queryByRole('button', { name: /view .*note/ })).toBeNull();
 
@@ -36,6 +38,7 @@ describe('Scripture note indicators', () => {
       await act(() => api.createNote({ reference: 'John 3:16', body: 'Quick note body' }));
       const markers = await screen.findAllByRole('button', { name: 'View 2 notes' });
       expect(markers).toHaveLength(2);
+      expect(Boolean(markers[0].closest('.bible-verse-body'))).toBe(layout === 'verse-by-verse');
       fireEvent.click(markers[0]);
       expect(await screen.findByText('Quick note body')).toBeVisible();
       expect(screen.getByText('Passage note body')).toBeVisible();
@@ -69,10 +72,12 @@ describe('Bible reading layout', () => {
     const highlights = vi.spyOn(api, 'listHighlights').mockResolvedValue([]);
     const codex = vi.spyOn(api, 'listCodexEntries').mockResolvedValue([]);
 
+    const onNavigate = vi.fn();
+
     function readers(layout) {
       return (
         <BibleReadingLayoutContext.Provider value={layout}>
-          <ReaderPane module="KJV" reference="John 3" />
+          <ReaderPane module="KJV" reference="John 3" onNavigate={onNavigate} />
           <ReaderPane module="BSB" reference="John 3" interlinearMode />
         </BibleReadingLayoutContext.Provider>
       );
@@ -95,6 +100,11 @@ describe('Bible reading layout', () => {
       expect(bodies.map(el => el.dataset.readingLayout)).toEqual(['verse-by-verse', 'verse-by-verse']);
       expect(bodies[0].querySelector('[data-versekey="John-3-16–17"]')).toBe(verse);
       expect(verse.innerHTML).toBe(markup);
+      expect(verse.children[0]).toHaveAttribute('data-verse-number');
+      expect(verse.children[1]).toHaveClass('bible-verse-body');
+      const nextNumber = bodies[0].querySelector('[data-versekey="John-3-18"] [data-verse-number]');
+      fireEvent.click(nextNumber);
+      expect(onNavigate).toHaveBeenCalledWith('John 3:18');
       expect(screen.getAllByText('Section heading')).toHaveLength(2);
 
       rerender(readers('paragraph'));
