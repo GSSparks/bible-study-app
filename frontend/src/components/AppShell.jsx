@@ -444,6 +444,7 @@ export default function AppShell({ auth }) {
           <SettingsView
             user={auth.user}
             onUserUpdate={auth.refresh}
+            onSaveBibleReadingLayout={auth.saveBibleReadingLayout}
             onSaveReadingTextSize={auth.saveReadingTextSize}
             onOpenChangePassword={() => setShowChangePasswordModal(true)}
             defaultBibleModule={defaultBibleModule}
