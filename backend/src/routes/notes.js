@@ -90,6 +90,23 @@ notesRouter.get('/highlights', async (req, res, next) => {
   }
 });
 
+notesRouter.patch('/highlights/:id', async (req, res, next) => {
+  try {
+    const { color } = req.body;
+    if (!['yellow', 'blue', 'green', 'pink', 'purple'].includes(color)) {
+      return res.status(400).json({ error: 'Invalid highlight color' });
+    }
+    const { count } = await prisma.highlight.updateMany({
+      where: { id: req.params.id, userId: req.user.id },
+      data: { color },
+    });
+    if (!count) return res.status(404).json({ error: 'Not found' });
+    res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+});
+
 notesRouter.delete('/highlights/:id', async (req, res, next) => {
   try {
     const existing = await prisma.highlight.findUnique({ where: { id: req.params.id } });

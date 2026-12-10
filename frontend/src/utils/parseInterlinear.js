@@ -1,3 +1,5 @@
+import { isScriptureMarker } from './scriptureSelection.js';
+
 /**
  * Parses verse HTML into an array of tokens for interlinear rendering.
  * Returns: Array<{ type: 'strongs', word, strong, morph } | { type: 'text', text }>
@@ -14,6 +16,7 @@ export function parseVerseTokens(html) {
       const text = node.textContent;
       if (text) tokens.push({ type: 'text', text });
     } else if (node.nodeType === Node.ELEMENT_NODE) {
+      if (isScriptureMarker(node)) return;
       if (node.classList.contains('strongs') && node.dataset.strong) {
         tokens.push({
           type: 'strongs',

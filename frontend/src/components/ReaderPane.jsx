@@ -5,9 +5,11 @@ import useScriptureNotes from '../hooks/useScriptureNotes.js';
 import { getAdjacentChapter, BIBLE_BOOKS } from '../utils/bibleBooks.js';
 import { parseVerseTokens, collectStrongsKeys } from '../utils/parseInterlinear.js';
 import { annotateCodexRefs } from '../utils/codexAnnotate.js';
+import { resolveScriptureSelection, verseKeyToRef } from '../utils/scriptureSelection.js';
 import VerseCommentaryEditor from './VerseCommentaryEditor.jsx';
 import VerseNotesPopup from './VerseNotesPopup.jsx';
 import ShareFindingModal from './ShareFindingModal.jsx';
+import ScriptureSelectionToolbar from './ScriptureSelectionToolbar.jsx';
 
 const BOOK_BY_OSIS = Object.fromEntries(BIBLE_BOOKS.map((b) => [b.osis, b]));
 
@@ -83,23 +85,6 @@ function parseRefToChapter(ref) {
   return { book: m[1], chapter: parseInt(m[2], 10) };
 }
 
-// Convert verseKey ("Matt-5-3") → reference string ("Matt 5:3")
-function verseKeyToRef(verseKey) {
-  const parts = verseKey.split('-');
-  return `${parts.slice(0, -2).join('-')} ${parts[parts.length - 2]}:${parts[parts.length - 1]}`;
-}
-
-// Extract clean text from a selection range, stripping xref/footnote marker
-// elements that a drag-selection can silently sweep over, which would otherwise
-// fuse stray marker characters ("b", "†") into the phrase query text.
-function extractCleanSelectionText(range) {
-  const fragment = range.cloneContents();
-  fragment.querySelectorAll('.xref-marker, .footnote-marker').forEach((el) => el.remove());
-  const container = document.createElement('div');
-  container.appendChild(fragment);
-  return container.textContent.trim().replace(/\s+/g, ' ');
-}
-
 // Strip HTML tags to get plain readable text from SWORD verse content.
 function stripHtml(html) {
   const el = document.createElement('div');
@@ -158,12 +143,17 @@ export default function ReaderPane({
   const [focusedVerseKey, setFocusedVerseKey] = useState(null);
   const [loadingAdjacent, setLoadingAdjacent] = useState(false);
   const [highlightMap, setHighlightMap] = useState({}); // verseKey → { id, color }
+  const [updatingHighlights, setUpdatingHighlights] = useState(false);
+  const highlightRequest = useRef(false);
+  const highlightModule = useRef(module);
   const [verseNotes, setVerseNotes] = useState(null);
   const { countNotes, noteVersion } = useScriptureNotes(verses, isLoggedIn);
   const [contextMenu, setContextMenu] = useState(null);   // { verseKey, verseRef, x, y }
   const [noteEditor, setNoteEditor] = useState(null);     // { verseRef, x, y }
   const [shareFinding, setShareFinding] = useState(null);   // { verseRef, verseText, x, y }
-  const [phraseSelection, setPhraseSelection] = useState(null); // { text, strongsSequence, x, y, verseRef }
+  const [phraseSelection, setPhraseSelection] = useState(null);
+  const selectionContentRef = useRef(null);
+  const selectionPointer = useRef(null);
   const [codexStudyType, setCodexStudyType] = useState('english'); // 'english' | 'original'
   const [interlinearInternal, setInterlinearInternal] = useState(false);
   const [strongsCache, setStrongsCache] = useState(new Map()); // strongsKey → transcription string
@@ -186,11 +176,16 @@ export default function ReaderPane({
   const programmaticActive = useRef(false);    // true while scrollIntoView is animating
   const pendingScroll      = useRef(false);    // set true to trigger the scroll-to effect once
 
+  useLayoutEffect(() => {
+    highlightModule.current = module;
+  }, [module]);
+
   // ── highlight loader ─────────────────────────────────────────────────────
 
   const loadHighlights = useCallback(async (book, chapter, mod) => {
     try {
       const highlights = await api.listHighlights({ prefix: `${book} ${chapter}:` });
+      if (highlightModule.current !== mod) return;
       setHighlightMap((prev) => {
         const next = { ...prev };
         // Clear stale entries for this chapter
@@ -585,63 +580,61 @@ export default function ReaderPane({
 
   // ── highlight actions ────────────────────────────────────────────────────
 
-  async function handleHighlightToggle(color) {
-    if (!contextMenu) return;
-    const { verseKey, selectedVerseKeys } = contextMenu;
-    setContextMenu(null);
-
-    // When a text selection spans multiple verses, highlight all of them;
-    // otherwise fall back to the single right-clicked verse.
-    const keys = selectedVerseKeys?.length ? selectedVerseKeys : (verseKey ? [verseKey] : []);
-    if (keys.length === 0) return;
-
-    const snapshot = { ...highlightMap };
-
-    // If every verse in the selection already has this color, toggle all off.
-    if (keys.every((k) => snapshot[k]?.color === color)) {
-      setHighlightMap((prev) => {
-        const n = { ...prev };
-        for (const k of keys) delete n[k];
-        return n;
+  async function handleHighlightToggle(keys, color) {
+    if (!isLoggedIn || keys.length === 0 || highlightRequest.current) return;
+    const remove = color === null || keys.every((key) => highlightMap[key]?.color === color);
+    highlightRequest.current = true;
+    setUpdatingHighlights(true);
+    try {
+      const results = await Promise.allSettled(keys.map(async (key) => {
+        const existing = highlightMap[key];
+        if (remove) {
+          if (existing) await api.deleteHighlight(existing.id);
+          return [key, null];
+        }
+        if (existing?.color === color) return [key, existing];
+        if (existing) {
+          await api.updateHighlightColor(existing.id, color);
+          return [key, { ...existing, color }];
+        }
+        const created = await api.createHighlight({ reference: verseKeyToRef(key), module, color });
+        return [key, { id: created.id, color }];
+      }));
+      if (highlightModule.current !== module) return;
+      setHighlightMap((previous) => {
+        const next = { ...previous };
+        for (const result of results) {
+          if (result.status !== 'fulfilled') continue;
+          const [key, entry] = result.value;
+          if (entry) next[key] = entry;
+          else delete next[key];
+        }
+        return next;
       });
-      for (const k of keys) {
-        const existing = snapshot[k];
-        if (existing) api.deleteHighlight(existing.id).catch(() => {
-          setHighlightMap((prev) => ({ ...prev, [k]: existing }));
-        });
-      }
-      return;
+    } finally {
+      highlightRequest.current = false;
+      setUpdatingHighlights(false);
     }
+  }
 
-    // Optimistic: apply color to all selected verses immediately.
-    const now = Date.now();
-    const tempIds = Object.fromEntries(keys.map((k) => [k, `temp-${now}-${k}`]));
-    setHighlightMap((prev) => {
-      const n = { ...prev };
-      for (const k of keys) n[k] = { id: tempIds[k], color };
-      return n;
+  function renderHighlightSwatches(keys) {
+    return HIGHLIGHT_COLORS.map(({ id, label }) => {
+      const active = keys.every((key) => highlightMap[key]?.color === id);
+      return (
+        <button
+          key={id}
+          type="button"
+          aria-label={`Highlight ${label.toLowerCase()}`}
+          aria-pressed={active}
+          title={active ? `Remove ${label.toLowerCase()} highlight` : label}
+          disabled={updatingHighlights}
+          onClick={() => handleHighlightToggle(keys, id)}
+          className={`h-6 w-6 shrink-0 rounded-full border-2 transition-transform enabled:hover:scale-110 disabled:opacity-50 ${HIGHLIGHT_SWATCH[id]} ${
+            active ? 'border-parchment scale-110' : 'border-transparent hover:border-parchment/50'
+          }`}
+        />
+      );
     });
-
-    await Promise.allSettled(keys.map(async (k) => {
-      const ref = verseKeyToRef(k);
-      const existing = snapshot[k];
-      const tempId = tempIds[k];
-      try {
-        if (existing) await api.deleteHighlight(existing.id);
-        const created = await api.createHighlight({ reference: ref, module, color });
-        setHighlightMap((prev) => {
-          if (prev[k]?.id !== tempId) return prev;
-          return { ...prev, [k]: { id: created.id, color } };
-        });
-      } catch {
-        setHighlightMap((prev) => {
-          if (prev[k]?.id !== tempId) return prev;
-          const n = { ...prev };
-          if (existing) n[k] = existing; else delete n[k];
-          return n;
-        });
-      }
-    }));
   }
 
   function getVerseText(verseKey) {
@@ -691,88 +684,93 @@ export default function ReaderPane({
     window.getSelection()?.removeAllRanges();
   }
 
-  function handleContentMouseUp(e) {
-    const selection = window.getSelection();
-    const rawText = selection?.toString().trim();
-    if (!rawText || selection.isCollapsed) return;
-    const range = selection.getRangeAt(0);
-    const container = e.currentTarget;
-    if (!container.contains(range.commonAncestorContainer)) return;
-
-    const text = extractCleanSelectionText(range);
-    if (!text) return;
-
-    // Only show phrase toolbar for short selections (≤ 5 words).
-    // Longer selections stay highlighted so the user can right-click to copy/share.
-    const wordCount = text.split(/\s+/).filter(Boolean).length;
-    if (wordCount > 5) return;
-
-    // Collect one Strong's key per tagged word the selection overlaps (reading order)
-    const strongsSequence = [];
-    for (const el of container.querySelectorAll('[data-strong]')) {
-      if (range.intersectsNode(el)) {
-        const keys = (el.dataset.strong || '').split(',').map((k) => k.trim()).filter(Boolean);
-        if (keys.length > 0) strongsSequence.push(keys[0]);
-      }
-    }
-
-    // Find the first verse span the selection touches for the note editor
-    let verseRef = null;
-    for (const [key, el] of verseRefs.current) {
-      if (range.intersectsNode(el)) { verseRef = verseKeyToRef(key); break; }
-    }
-
-    const rect = range.getBoundingClientRect();
-    setContextMenu(null);
-    setPhraseSelection({ text, strongsSequence, x: rect.left, y: rect.bottom + 8, verseRef });
-  }
-
-  function handlePhraseStudy(useOriginalWords) {
-    if (!phraseSelection) return;
-    onPhraseStudy?.(
-      phraseSelection.text,
-      module,
-      useOriginalWords ? phraseSelection.strongsSequence : undefined,
-    );
+  function dismissSelection() {
     setPhraseSelection(null);
     window.getSelection()?.removeAllRanges();
+  }
+
+  useEffect(() => {
+    let frame = 0;
+    let mouseSelecting = false;
+
+    function refreshSelection() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (mouseSelecting || contextMenu || noteEditor) return;
+        setPhraseSelection(resolveScriptureSelection(selectionContentRef.current, window.getSelection()));
+      });
+    }
+
+    function startSelection(event) {
+      if (event.defaultPrevented || event.button !== 0 || !selectionContentRef.current?.contains(event.target)) return;
+      mouseSelecting = true;
+      setPhraseSelection(null);
+    }
+
+    function finishSelection() {
+      if (!mouseSelecting) return;
+      mouseSelecting = false;
+      refreshSelection();
+    }
+
+    function dismissOutside(event) {
+      if (selectionContentRef.current?.contains(event.target) ||
+          event.target.closest?.('[data-scripture-selection-toolbar]')) return;
+      const selection = window.getSelection();
+      if (selection?.anchorNode && selectionContentRef.current?.contains(selection.anchorNode)) dismissSelection();
+    }
+
+    document.addEventListener('selectionchange', refreshSelection);
+    document.addEventListener('mousedown', startSelection);
+    document.addEventListener('mouseup', finishSelection);
+    document.addEventListener('pointerdown', dismissOutside);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('selectionchange', refreshSelection);
+      document.removeEventListener('mousedown', startSelection);
+      document.removeEventListener('mouseup', finishSelection);
+      document.removeEventListener('pointerdown', dismissOutside);
+    };
+  }, [contextMenu, noteEditor]);
+
+  function handleStudyInCodex() {
+    if (phraseSelection?.verseKeys.length !== 1) return;
+    const selection = resolveScriptureSelection(selectionContentRef.current, window.getSelection());
+    if (selection?.verseKeys.length !== 1) return;
+    const { text, strongsSequence } = selection;
+    const useOriginal = codexStudyType === 'original' && strongsSequence.length > 0;
+    if (onStudyInCodex) onStudyInCodex(text, useOriginal ? 'original' : 'english', strongsSequence);
+    else onPhraseStudy?.(text, module, useOriginal ? strongsSequence : undefined);
+    dismissSelection();
+  }
+
+  function openSelectionNote() {
+    const { verseRef, range } = phraseSelection;
+    const rect = range.getBoundingClientRect?.();
+    setNoteEditor({ verseRef, x: rect?.left ?? 0, y: rect?.bottom ?? 0 });
+    dismissSelection();
   }
 
   // ── event handlers ───────────────────────────────────────────────────────
 
   function handleContextMenu(e) {
+    if (e.nativeEvent.pointerType === 'touch' ||
+        (!e.nativeEvent.pointerType && selectionPointer.current === 'touch')) return;
     e.preventDefault();
     setPhraseSelection(null);
     setNoteEditor(null);
 
-    // Always try to find the right-clicked verse span (for highlights + note).
     const span = e.target.closest('[data-versekey]');
     const verseKey = span?.dataset.versekey ?? null;
-    let verseRef = verseKey ? verseKeyToRef(verseKey) : null;
-
-    // Also check for an active text selection — use its text for copy/share,
-    // and collect every verse the selection spans so highlights cover all of them.
-    let selectionText = null;
-    let selectedVerseKeys = null; // all verse keys the selection overlaps
-    const sel = window.getSelection();
-    const selRaw = sel?.toString().trim();
-    if (selRaw && !sel.isCollapsed) {
-      const range = sel.getRangeAt(0);
-      if (e.currentTarget.contains(range.commonAncestorContainer)) {
-        selectionText = extractCleanSelectionText(range);
-        const keys = [];
-        for (const [key, el] of verseRefs.current) {
-          if (range.intersectsNode(el)) keys.push(key);
-        }
-        if (keys.length > 0) {
-          selectedVerseKeys = keys;
-          if (!verseRef) verseRef = verseKeyToRef(keys[0]);
-        }
-      }
-    }
-
-    if (!verseKey && !verseRef) return;
-    setContextMenu({ verseKey, verseRef, selectionText, selectedVerseKeys, x: e.clientX, y: e.clientY });
+    const selection = resolveScriptureSelection(e.currentTarget, window.getSelection());
+    if (!verseKey && !selection) return;
+    setContextMenu({
+      verseKey,
+      verseRef: selection?.verseRef ?? verseKeyToRef(verseKey),
+      selectionText: selection?.text,
+      x: e.clientX,
+      y: e.clientY,
+    });
   }
 
   function handleClick(e) {
@@ -857,9 +855,10 @@ export default function ReaderPane({
 
       {verses.length > 0 && (
         <div
+          ref={selectionContentRef}
           className="max-w-2xl font-display text-base leading-relaxed text-pageText verse-content"
           onClick={handleClick}
-          onMouseUp={handleContentMouseUp}
+          onPointerDown={(event) => { selectionPointer.current = event.pointerType; }}
           onContextMenu={handleContextMenu}
         >
           {segments.map((seg, segIdx) => {
@@ -913,10 +912,10 @@ export default function ReaderPane({
                         {renderNoteIndicator(v, verseKey)}
                         {tokens.map((tok, ti) =>
                           tok.type === 'text' ? (
-                            <span key={ti} className="font-display text-sm text-pageText">{tok.text}</span>
+                            <span key={ti} data-scripture-text className="font-display text-sm text-pageText">{tok.text}</span>
                           ) : (
                             <span key={ti} className="inline-flex flex-col items-center gap-0.5 text-center">
-                              <span className="font-display text-sm leading-snug text-pageText">{tok.word}</span>
+                              <span data-scripture-text data-strong={tok.strong} className="font-display text-sm leading-snug text-pageText">{tok.word}</span>
                               <button
                                 className="font-mono text-micro leading-none text-verdigris hover:text-brass"
                                 onClick={(e) => { e.stopPropagation(); onStrongsClick?.(tok.strong, e, tok.morph, tok.word, module); }}
@@ -955,7 +954,7 @@ export default function ReaderPane({
                       >
                         <sup data-verse-number="true" className="mr-1 cursor-pointer select-none text-xs text-pageAccent hover:text-brass">{v.verseNr}</sup>
                         {renderNoteIndicator(v, verseKey)}
-                        <span dangerouslySetInnerHTML={{ __html: annotateCodexRefs(v.content, codexEntries) }} />{' '}
+                        <span data-scripture-text dangerouslySetInnerHTML={{ __html: annotateCodexRefs(v.content, codexEntries) }} />{' '}
                       </span>
                     );
                   })}
@@ -987,37 +986,20 @@ export default function ReaderPane({
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Highlight swatches + note — only when a specific verse was right-clicked */}
-            {contextMenu.verseKey && (
-              <div className="flex items-center gap-1.5 px-2.5 py-2">
-                {HIGHLIGHT_COLORS.map((c) => {
-                  const isActive = highlightMap[contextMenu.verseKey]?.color === c.id;
-                  return (
-                    <button
-                      key={c.id}
-                      title={c.label}
-                      onClick={() => handleHighlightToggle(c.id)}
-                      className={`h-6 w-6 rounded-full ${HIGHLIGHT_SWATCH[c.id]} border-2 transition-transform hover:scale-110 ${
-                        isActive ? 'border-parchment scale-110' : 'border-transparent hover:border-parchment/50'
-                      }`}
-                    />
-                  );
-                })}
-                <div className="mx-1 h-5 w-px bg-rule" />
+            <div className="flex items-center gap-0.5 px-2 py-1.5">
+              {isLoggedIn && (
                 <button
                   title="Add note"
                   onClick={() => {
                     setNoteEditor({ verseRef: contextMenu.verseRef, x: contextMenu.x, y: contextMenu.y });
                     setContextMenu(null);
+                    dismissSelection();
                   }}
-                  className="px-2 py-1 text-xs text-muted hover:text-parchment"
+                  className="flex-1 rounded px-2 py-1 text-xs text-muted hover:bg-brass/10 hover:text-parchment"
                 >
                   ✎
                 </button>
-              </div>
-            )}
-            {/* Copy / Share / Ask AI */}
-            <div className={`flex items-center gap-0.5 px-2 py-1.5 ${contextMenu.verseKey ? 'border-t border-rule' : ''}`}>
+              )}
               <button onClick={handleCopy} className="flex-1 rounded px-2 py-1 text-xs text-muted hover:bg-brass/10 hover:text-parchment">
                 Copy
               </button>
@@ -1068,81 +1050,36 @@ export default function ReaderPane({
         );
       })()}
 
-      {/* Phrase / word study toolbar */}
-      {phraseSelection && createPortal(
-        <>
-          <div
-            className="fixed inset-0 z-[60]"
-            onClick={() => { setPhraseSelection(null); window.getSelection()?.removeAllRanges(); }}
-          />
-          <div
-            className="fixed z-[70] flex flex-wrap items-center gap-1 rounded-md border border-rule bg-panel p-1.5 shadow-2xl"
-            style={{
-              left: Math.min(phraseSelection.x, window.innerWidth - 480),
-              top: Math.min(phraseSelection.y, window.innerHeight - 60),
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <span className="max-w-[200px] truncate px-1 font-mono text-micro text-muted">
-              "{phraseSelection.text}"
-            </span>
-            <div className="h-4 w-px bg-rule" />
-            {phraseSelection.strongsSequence.length > 0 && (
-              <div className="flex rounded border border-rule text-micro">
-                <button
-                  onClick={() => setCodexStudyType('english')}
-                  className={`px-2 py-0.5 ${codexStudyType === 'english' ? 'bg-brass text-ink' : 'text-muted hover:text-parchment'}`}
-                >
-                  English
-                </button>
-                <button
-                  onClick={() => setCodexStudyType('original')}
-                  className={`px-2 py-0.5 ${codexStudyType === 'original' ? 'bg-verdigris text-ink' : 'text-muted hover:text-parchment'}`}
-                >
-                  Original
-                </button>
+      {phraseSelection && (
+        <ScriptureSelectionToolbar
+          selection={phraseSelection}
+          showLanguage={phraseSelection.strongsSequence.length > 0 ||
+            (phraseSelection.verseKeys.length > 1 && hasStrongs)}
+          studyType={codexStudyType}
+          onStudyTypeChange={setCodexStudyType}
+          onStudy={handleStudyInCodex}
+          highlightControls={isLoggedIn && (
+            <>
+              <div className="flex flex-wrap items-center gap-1">
+                {renderHighlightSwatches(phraseSelection.verseKeys)}
               </div>
-            )}
-            <button
-              onClick={() => {
-                if (onStudyInCodex) {
-                  const useOriginal = codexStudyType === 'original' && phraseSelection.strongsSequence.length > 0;
-                  onStudyInCodex(phraseSelection.text, useOriginal ? 'original' : 'english', phraseSelection.strongsSequence);
-                } else {
-                  handlePhraseStudy(codexStudyType === 'original');
-                }
-                setPhraseSelection(null);
-                window.getSelection()?.removeAllRanges();
-              }}
-              className="rounded bg-brass px-2 py-1 text-xs font-medium text-ink hover:bg-brass/90"
-              title="Open this term in Codex with usage analysis across Scripture"
-            >
-              Study in Codex →
-            </button>
-            {phraseSelection.verseRef && (
-              <button
-                onClick={() => {
-                  setNoteEditor({ verseRef: phraseSelection.verseRef, x: phraseSelection.x, y: phraseSelection.y + 32 });
-                  setPhraseSelection(null);
-                  window.getSelection()?.removeAllRanges();
-                }}
-                className="rounded border border-rule px-2 py-1 text-xs text-muted hover:border-verdigris hover:text-parchment"
-              >
-                Note
-              </button>
-            )}
-            <button
-              onClick={() => { setPhraseSelection(null); window.getSelection()?.removeAllRanges(); }}
-              className="rounded px-1.5 py-1 text-xs text-muted hover:text-parchment"
-            >
-              ✕
-            </button>
-          </div>
-        </>,
-        document.body
+              {phraseSelection.verseKeys.some((key) => highlightMap[key]) && (
+                <button
+                  type="button"
+                  disabled={updatingHighlights}
+                  onClick={() => handleHighlightToggle(phraseSelection.verseKeys, null)}
+                  className="rounded border border-rule px-2 py-1 text-xs text-muted enabled:hover:text-parchment disabled:opacity-50"
+                >
+                  Remove Highlight
+                </button>
+              )}
+            </>
+          )}
+          onNote={isLoggedIn ? openSelectionNote : undefined}
+          onClose={dismissSelection}
+        />
       )}
 
-      {/* Share finding to Study */}
       {shareFinding && (
         <ShareFindingModal
           reference={shareFinding.verseRef}
