@@ -1,13 +1,10 @@
-import { useId, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-
-const CODEX_HELP = 'Codex word and phrase studies require a selection within a single verse.';
 
 export default function ScriptureSelectionToolbar({
   selection, showLanguage, studyType, onStudyTypeChange, onStudy, highlightControls, onNote, onClose,
 }) {
   const toolbar = useRef(null);
-  const helpId = useId();
   const singleVerse = selection.verseKeys.length === 1;
 
   useLayoutEffect(() => {
@@ -72,7 +69,7 @@ export default function ScriptureSelectionToolbar({
       data-scripture-selection-toolbar
       role="group"
       aria-label="Scripture selection actions"
-      className="fixed z-[70] flex w-max select-none flex-wrap items-center gap-1 overflow-y-auto rounded-md border border-rule bg-panel p-1.5 shadow-2xl"
+      className="fixed z-[70] flex w-max select-none flex-wrap items-center gap-x-2 gap-y-1 overflow-y-auto rounded-md border border-rule bg-panel p-1.5 shadow-2xl"
       onPointerDown={(event) => event.preventDefault()}
       onMouseDown={(event) => event.preventDefault()}
       onClick={(event) => event.stopPropagation()}
@@ -104,11 +101,10 @@ export default function ScriptureSelectionToolbar({
         type="button"
         onClick={onStudy}
         aria-disabled={!singleVerse}
-        aria-describedby={singleVerse ? undefined : helpId}
         className={`rounded px-2 py-1 text-xs font-medium ${
           singleVerse ? 'bg-brass text-ink hover:bg-brass/90' : 'cursor-not-allowed bg-rule text-muted'
         }`}
-        title={singleVerse ? 'Open this term in Codex with usage analysis across Scripture' : CODEX_HELP}
+        title={singleVerse ? 'Open this term in Codex with usage analysis across Scripture' : undefined}
       >
         Study in Codex →
       </button>
@@ -125,7 +121,6 @@ export default function ScriptureSelectionToolbar({
       >
         ✕
       </button>
-      {!singleVerse && <p id={helpId} className="basis-full px-1 text-xs text-muted">{CODEX_HELP}</p>}
     </div>,
     document.body,
   );

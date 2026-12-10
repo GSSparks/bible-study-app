@@ -617,7 +617,7 @@ export default function ReaderPane({
     }
   }
 
-  function renderHighlightSwatches(keys, onColor) {
+  function renderHighlightSwatches(keys) {
     return HIGHLIGHT_COLORS.map(({ id, label }) => {
       const active = keys.every((key) => highlightMap[key]?.color === id);
       return (
@@ -628,7 +628,7 @@ export default function ReaderPane({
           aria-pressed={active}
           title={active ? `Remove ${label.toLowerCase()} highlight` : label}
           disabled={updatingHighlights}
-          onClick={() => onColor(id)}
+          onClick={() => handleHighlightToggle(keys, id)}
           className={`h-6 w-6 shrink-0 rounded-full border-2 transition-transform enabled:hover:scale-110 disabled:opacity-50 ${HIGHLIGHT_SWATCH[id]} ${
             active ? 'border-parchment scale-110' : 'border-transparent hover:border-parchment/50'
           }`}
@@ -760,7 +760,6 @@ export default function ReaderPane({
     setPhraseSelection(null);
     setNoteEditor(null);
 
-    // Always try to find the right-clicked verse span (for highlights + note).
     const span = e.target.closest('[data-versekey]');
     const verseKey = span?.dataset.versekey ?? null;
     const selection = resolveScriptureSelection(e.currentTarget, window.getSelection());
@@ -769,7 +768,6 @@ export default function ReaderPane({
       verseKey,
       verseRef: selection?.verseRef ?? verseKeyToRef(verseKey),
       selectionText: selection?.text,
-      selectedVerseKeys: selection?.verseKeys ?? [verseKey],
       x: e.clientX,
       y: e.clientY,
     });
@@ -988,14 +986,8 @@ export default function ReaderPane({
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            {isLoggedIn && (
-              <div className="flex items-center gap-1.5 px-2.5 py-2">
-                {renderHighlightSwatches(contextMenu.selectedVerseKeys, (color) => {
-                  handleHighlightToggle(contextMenu.selectedVerseKeys, color);
-                  setContextMenu(null);
-                  dismissSelection();
-                })}
-                <div className="mx-1 h-5 w-px bg-rule" />
+            <div className="flex items-center gap-0.5 px-2 py-1.5">
+              {isLoggedIn && (
                 <button
                   title="Add note"
                   onClick={() => {
@@ -1003,14 +995,11 @@ export default function ReaderPane({
                     setContextMenu(null);
                     dismissSelection();
                   }}
-                  className="px-2 py-1 text-xs text-muted hover:text-parchment"
+                  className="flex-1 rounded px-2 py-1 text-xs text-muted hover:bg-brass/10 hover:text-parchment"
                 >
                   ✎
                 </button>
-              </div>
-            )}
-            {/* Copy / Share / Ask AI */}
-            <div className={`flex items-center gap-0.5 px-2 py-1.5 ${isLoggedIn ? 'border-t border-rule' : ''}`}>
+              )}
               <button onClick={handleCopy} className="flex-1 rounded px-2 py-1 text-xs text-muted hover:bg-brass/10 hover:text-parchment">
                 Copy
               </button>
@@ -1071,8 +1060,9 @@ export default function ReaderPane({
           onStudy={handleStudyInCodex}
           highlightControls={isLoggedIn && (
             <>
-              {renderHighlightSwatches(phraseSelection.verseKeys, (color) =>
-                handleHighlightToggle(phraseSelection.verseKeys, color))}
+              <div className="flex flex-wrap items-center gap-1">
+                {renderHighlightSwatches(phraseSelection.verseKeys)}
+              </div>
               {phraseSelection.verseKeys.some((key) => highlightMap[key]) && (
                 <button
                   type="button"

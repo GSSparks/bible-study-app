@@ -78,7 +78,8 @@ describe('Scripture selection toolbar', () => {
     expect(button).toHaveAttribute('aria-disabled', 'false');
     selectText(end, end.length, start, 0);
     await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'));
-    expect(button).toHaveAccessibleDescription(/require a selection within a single verse/i);
+    expect(button).not.toHaveAttribute('title');
+    expect(toolbar().queryByText(/require a selection within a single verse/i)).toBeNull();
     expect(toolbar().getByRole('button', { name: 'English' })).toBeDisabled();
     expect(toolbar().getByRole('button', { name: 'Original' })).toBeDisabled();
     expect(toolbar().getByRole('button', { name: 'Note' })).toBeEnabled();
@@ -226,7 +227,7 @@ describe('Scripture selection toolbar', () => {
     expect(verseElement('3-17')).toHaveClass('bg-violet-300/25');
   });
 
-  it('keeps the actual highlight after a failed recolor and shares toggle behavior with right-click', async () => {
+  it('keeps the actual highlight after a failed recolor and toggles it off from the toolbar', async () => {
     api.listHighlights.mockResolvedValue([{ id: 'personal', reference: 'John 3:17', module: 'KJV', color: 'green' }]);
     vi.spyOn(api, 'updateHighlightColor').mockRejectedValue(new Error('API error'));
     const remove = vi.spyOn(api, 'deleteHighlight').mockResolvedValue(null);
@@ -238,13 +239,25 @@ describe('Scripture selection toolbar', () => {
     expect(verseElement('3-17')).toHaveClass('bg-emerald-300/25');
     expect(toolbar().getByRole('button', { name: 'Highlight green' })).toHaveAttribute('aria-pressed', 'true');
 
-    fireEvent.contextMenu(verseText('3-17'));
-    expect(screen.queryByRole('group', { name: 'Scripture selection actions' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Copy' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Highlight green' }));
+    fireEvent.click(toolbar().getByRole('button', { name: 'Highlight green' }));
     await waitFor(() => expect(verseElement('3-17')).not.toHaveClass('bg-emerald-300/25'));
     expect(remove.mock.calls).toEqual([['personal']]);
+  });
+
+  it('offers note, copy, share, and Ask AI in the right-click menu without highlighting', async () => {
+    render(<ReaderPane module="KJV" reference="John 3" isLoggedIn onAskAboutPassage={vi.fn()} />);
+    await screen.findByText('The next verse');
+    const text = verseText('3-17');
+    selectText(text.firstChild, 2);
+    await studyButton();
+    fireEvent.contextMenu(text);
+    expect(screen.queryByRole('group', { name: 'Scripture selection actions' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /highlight/i })).toBeNull();
+    for (const name of ['Copy', 'Share', 'Ask AI']) {
+      expect(screen.getByRole('button', { name })).toBeEnabled();
+    }
+    fireEvent.click(screen.getByTitle('Add note'));
+    expect(await screen.findByPlaceholderText(/Write your commentary/)).toBeVisible();
   });
 
   it('keeps verse navigation and parallel scroll tracking available while the toolbar is open', async () => {
