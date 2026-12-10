@@ -25,7 +25,7 @@ describe('Scripture note indicators', () => {
     });
 
     try {
-      render(
+      const { container } = render(
         <BibleReadingLayoutContext.Provider value={layout}>
           <ReaderPane module="KJV" reference="John 3" isLoggedIn />
           <ReaderPane module="BSB" reference="John 3" isLoggedIn interlinearMode />
@@ -33,12 +33,25 @@ describe('Scripture note indicators', () => {
       );
       await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url.startsWith('/api/notes/scripture?'))).toHaveLength(2));
       expect(screen.queryByRole('button', { name: /view .*note/ })).toBeNull();
+      const slots = [...container.querySelectorAll('.bible-verse-note-slot')];
+      expect(slots).toHaveLength(layout === 'verse-by-verse' ? 4 : 0);
+      slots.forEach(slot => expect(slot).toBeEmptyDOMElement());
 
       counts = { 16: 2 };
       await act(() => api.createNote({ reference: 'John 3:16', body: 'Quick note body' }));
       const markers = await screen.findAllByRole('button', { name: 'View 2 notes' });
       expect(markers).toHaveLength(2);
-      expect(Boolean(markers[0].closest('.bible-verse-body'))).toBe(layout === 'verse-by-verse');
+      for (const marker of markers) {
+        if (layout === 'verse-by-verse') {
+          const slot = marker.parentElement;
+          expect(slots).toContain(slot);
+          expect(slot.nextElementSibling).toHaveAttribute('data-verse-number');
+          expect(slot.parentElement.nextElementSibling).toHaveClass('bible-verse-body');
+        } else {
+          expect(marker.previousElementSibling).toHaveAttribute('data-verse-number');
+          expect(marker.nextElementSibling).toHaveClass('bible-verse-body');
+        }
+      }
       fireEvent.click(markers[0]);
       expect(await screen.findByText('Quick note body')).toBeVisible();
       expect(screen.getByText('Passage note body')).toBeVisible();
@@ -52,6 +65,12 @@ describe('Scripture note indicators', () => {
       counts = {};
       await act(() => api.deleteNote('first'));
       await waitFor(() => expect(screen.queryByRole('button', { name: /view .*note/ })).toBeNull());
+      const remainingSlots = [...container.querySelectorAll('.bible-verse-note-slot')];
+      expect(remainingSlots).toHaveLength(slots.length);
+      remainingSlots.forEach((slot, index) => {
+        expect(slot).toBe(slots[index]);
+        expect(slot).toBeEmptyDOMElement();
+      });
       expect(fetchMock.mock.calls.filter(([url]) => url.startsWith('/api/bible/'))).toHaveLength(2);
     } finally {
       fetchMock.mockRestore();
@@ -88,7 +107,7 @@ describe('Bible reading layout', () => {
       await screen.findAllByText('Next verse');
       const bodies = [...container.querySelectorAll('.bible-reader-text')];
       const verse = bodies[0].querySelector('[data-versekey="John-3-16–17"]');
-      const markup = verse.innerHTML;
+      const markup = verse.querySelector('.bible-verse-body').innerHTML;
       expect(bodies.map(el => el.dataset.readingLayout)).toEqual(['paragraph', 'paragraph']);
       expect(verse.querySelector('[data-verse-number]').textContent).toBe('16–17');
       expect(verse.querySelector('.words-of-christ em')).toHaveTextContent('First verse');
@@ -99,8 +118,8 @@ describe('Bible reading layout', () => {
       rerender(readers('verse-by-verse'));
       expect(bodies.map(el => el.dataset.readingLayout)).toEqual(['verse-by-verse', 'verse-by-verse']);
       expect(bodies[0].querySelector('[data-versekey="John-3-16–17"]')).toBe(verse);
-      expect(verse.innerHTML).toBe(markup);
-      expect(verse.children[0]).toHaveAttribute('data-verse-number');
+      expect(verse.querySelector('.bible-verse-body').innerHTML).toBe(markup);
+      expect(verse.children[0]).toHaveClass('bible-verse-gutter');
       expect(verse.children[1]).toHaveClass('bible-verse-body');
       const nextNumber = bodies[0].querySelector('[data-versekey="John-3-18"] [data-verse-number]');
       fireEvent.click(nextNumber);

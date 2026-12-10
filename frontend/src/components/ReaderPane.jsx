@@ -237,6 +237,19 @@ export default function ReaderPane({
     );
   }
 
+  function renderVerseLabel(verse, verseKey, numberClassName) {
+    const number = <sup data-verse-number="true" className={numberClassName}>{verse.verseNr}</sup>;
+    const indicator = renderNoteIndicator(verse, verseKey);
+    if (!verseByVerse) return <>{number}{indicator}</>;
+
+    return (
+      <span className="bible-verse-gutter">
+        <span className="bible-verse-note-slot">{indicator}</span>
+        {number}
+      </span>
+    );
+  }
+
   // ── chapter loader ───────────────────────────────────────────────────────
 
   const loadSlot = useCallback(async (mod, book, chapter, position) => {
@@ -1014,8 +1027,7 @@ export default function ReaderPane({
                           isFocused ? 'bg-brass/10' : '',
                         ].filter(Boolean).join(' ')}
                       >
-                        <sup data-verse-number="true" className="mt-1 cursor-pointer select-none text-xs text-pageAccent hover:text-brass">{v.verseNr}</sup>
-                        {!verseByVerse && renderNoteIndicator(v, verseKey)}
+                        {renderVerseLabel(v, verseKey, 'mt-1 cursor-pointer select-none text-xs text-pageAccent hover:text-brass')}
                         <span className="bible-verse-body">
                           {tokens.map((tok, ti) =>
                             tok.type === 'text' ? (
@@ -1035,7 +1047,6 @@ export default function ReaderPane({
                               </span>
                             )
                           )}
-                          {verseByVerse && renderNoteIndicator(v, verseKey)}
                         </span>
                       </span>
                     );
@@ -1061,11 +1072,9 @@ export default function ReaderPane({
                           isFocused ? 'bg-brass/10' : '',
                         ].filter(Boolean).join(' ')}
                       >
-                        <sup data-verse-number="true" className="mr-1 cursor-pointer select-none text-xs text-pageAccent hover:text-brass">{v.verseNr}</sup>
-                        {!verseByVerse && renderNoteIndicator(v, verseKey)}
+                        {renderVerseLabel(v, verseKey, 'mr-1 cursor-pointer select-none text-xs text-pageAccent hover:text-brass')}
                         <span className="bible-verse-body">
                           <span dangerouslySetInnerHTML={{ __html: annotateCodexRefs(v.content, codexEntries) }} />
-                          {verseByVerse && renderNoteIndicator(v, verseKey)}
                         </span>{' '}
                       </span>
                     );

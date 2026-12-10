@@ -587,16 +587,36 @@
 
 .bible-reader-text[data-reading-layout='verse-by-verse'] .bible-verse-row {
   display: grid;
-  grid-template-columns: max(3ch, 1.6rem) minmax(0, 1fr);
+  --bible-verse-note-slot-width: 1.375rem;
+  grid-template-columns: calc(max(3ch, 1.6rem) + var(--bible-verse-note-slot-width)) minmax(0, 1fr);
   align-items: baseline;
   column-gap: 0.35em;
   text-align: left;
 }
 
-.bible-reader-text[data-reading-layout='verse-by-verse'] .bible-verse-row > [data-verse-number] {
+.bible-verse-gutter {
   justify-self: end;
-  margin-inline-end: 0;
   white-space: nowrap;
+}
+
+.bible-verse-gutter > [data-verse-number] {
+  margin-inline-end: 0;
+}
+
+.bible-verse-note-slot {
+  display: inline-block;
+  position: relative;
+  inline-size: var(--bible-verse-note-slot-width);
+  block-size: 0;
+  font-size: 0.75rem;
+}
+
+.bible-verse-note-slot > button {
+  position: absolute;
+  inset-inline-start: 0;
+  /* Center the hit target beside the raised number without expanding the row. */
+  inset-block-start: -0.85em;
+  transform: translateY(-50%);
 }
 
 .bible-reader-text[data-reading-layout='verse-by-verse'] .bible-verse-interlinear {
