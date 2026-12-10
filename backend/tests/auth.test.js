@@ -122,6 +122,24 @@ describe('Auth routes', () => {
       expect(res.body.user.bio).toBe('Test bio');
     });
 
+    it('preserves, exports, validates, and clears the saved bio', async () => {
+      const agent = createAuthAgent(app);
+      await bootstrapTestAdmin(agent);
+      expect((await agent.patch('/api/auth/me').send({ bio: 'Existing bio' })).status).toBe(200);
+      expect((await agent.patch('/api/auth/me').send({ aiOptOut: true })).status).toBe(200);
+      expect((await agent.get('/api/auth/me')).body.user.bio).toBe('Existing bio');
+
+      const bio = 'a'.repeat(1000);
+      expect((await agent.patch('/api/auth/me').send({ bio })).status).toBe(200);
+      expect((await agent.patch('/api/auth/me').send({ bio: bio + ' ' })).status).toBe(400);
+      expect((await agent.patch('/api/auth/me').send({ bio: 12 })).status).toBe(400);
+      expect((await agent.get('/api/auth/me')).body.user.bio).toBe(bio);
+      expect((await agent.get('/api/auth/me/export')).body.bio).toBe(bio);
+
+      expect((await agent.patch('/api/auth/me').send({ bio: null })).status).toBe(200);
+      expect((await agent.get('/api/auth/me')).body.user.bio).toBeNull();
+    });
+
     it('returns 401 when not logged in', async () => {
       const agent = createAuthAgent(app);
       await bootstrapTestAdmin(agent);

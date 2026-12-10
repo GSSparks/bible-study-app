@@ -3,7 +3,7 @@ import path from 'node:path';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
-import { requireLogin } from '../middleware/auth.js';
+import { requireLogin, requireAiEnabled } from '../middleware/auth.js';
 import { uploadAvatar, uploadBanner, uploadLessonVideo, UPLOADS_PATH } from '../middleware/upload.js';
 import { prisma } from '../db/prisma.js';
 import { config } from '../config.js';
@@ -78,7 +78,7 @@ uploadsRouter.delete('/banner/user', async (req, res, next) => {
   }
 });
 
-uploadsRouter.post('/banner/ai/scriptorium/:id', async (req, res, next) => {
+uploadsRouter.post('/banner/ai/scriptorium/:id', requireAiEnabled, async (req, res, next) => {
   try {
     const scriptorium = await prisma.scriptorium.findFirst({
       where: { id: req.params.id, ownerId: req.user.id },
@@ -98,7 +98,7 @@ uploadsRouter.post('/banner/ai/scriptorium/:id', async (req, res, next) => {
   }
 });
 
-uploadsRouter.post('/banner/ai/study/:id', async (req, res, next) => {
+uploadsRouter.post('/banner/ai/study/:id', requireAiEnabled, async (req, res, next) => {
   try {
     const study = await prisma.study.findFirst({
       where: { id: req.params.id, creatorId: req.user.id },

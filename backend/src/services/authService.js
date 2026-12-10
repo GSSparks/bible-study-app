@@ -206,7 +206,7 @@ export async function verifyLogin({ username, password }) {
 }
 
 const MAX_DISPLAY_NAME_LENGTH = 50;
-const MAX_BIO_LENGTH = 300;
+const MAX_BIO_LENGTH = 1000;
 
 export async function updateProfile({ userId, displayName, bio, aiOptOut }) {
   const data = {};
@@ -220,13 +220,17 @@ export async function updateProfile({ userId, displayName, bio, aiOptOut }) {
     data.displayName = trimmed;
   }
   if (bio !== undefined) {
-    const trimmed = bio?.trim() || null;
-    if (trimmed && trimmed.length > MAX_BIO_LENGTH) {
+    if (bio !== null && typeof bio !== 'string') {
+      const err = new Error('Bio must be text.');
+      err.status = 400;
+      throw err;
+    }
+    if (bio?.length > MAX_BIO_LENGTH) {
       const err = new Error(`Bio must be ${MAX_BIO_LENGTH} characters or fewer.`);
       err.status = 400;
       throw err;
     }
-    data.bio = trimmed;
+    data.bio = bio?.trim() || null;
   }
   if (aiOptOut !== undefined) {
     data.aiOptOut = Boolean(aiOptOut);
