@@ -57,6 +57,25 @@ describe('Notes routes', () => {
       expect((await verse()).body).toEqual([]);
     });
 
+    it('returns one cross-chapter My Studies note for every associated verse', async () => {
+      agent = createAuthAgent(app);
+      await bootstrapTestAdmin(agent);
+      const reference = 'John 3:36-4:2';
+      await agent.put('/api/personal-modules/commentary-entry')
+        .send({ reference, title: 'A passage note', bodyMd: '**Across chapters**' }).expect(200);
+
+      const list = await agent.get('/api/personal-modules/entries').expect(200);
+      expect(list.body).toMatchObject([{ reference, title: 'A passage note' }]);
+      const [{ id }] = list.body;
+      const notes = (reference) => agent.get('/api/notes/scripture').query({ reference }).expect(200);
+      expect((await notes('John 3')).body).toEqual({ 36: 1 });
+      expect((await notes('John 4')).body).toEqual({ 1: 1, 2: 1 });
+      for (const verse of ['John 3:36', 'John 4:1', 'John 4:2']) {
+        expect((await notes(verse)).body).toMatchObject([{ id, reference, body: '**Across chapters**' }]);
+      }
+      expect((await notes('John 4:3')).body).toEqual([]);
+    });
+
     it('includes imported commentary while keeping ordinary notes out of the commentary editor', async () => {
       agent = createAuthAgent(app);
       await bootstrapTestAdmin(agent);

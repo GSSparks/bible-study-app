@@ -85,6 +85,7 @@ export const api = {
     return request(`/notes/highlights?${params}`);
   },
   createHighlight: (h) => request('/notes/highlights', { method: 'POST', body: JSON.stringify(h) }),
+  updateHighlightColor: (id, color) => request(`/notes/highlights/${id}`, { method: 'PATCH', body: JSON.stringify({ color }) }),
   deleteHighlight: (id) => request(`/notes/highlights/${id}`, { method: 'DELETE' }),
   listBookmarks: ({ reference, module } = {}) => {
     const params = new URLSearchParams();
