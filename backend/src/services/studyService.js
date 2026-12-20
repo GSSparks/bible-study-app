@@ -1,6 +1,5 @@
-import Anthropic from '@anthropic-ai/sdk';
 import { sendPersonalizedAiRequest, withAiProfile } from './aiProfileContext.js';
-import { config } from '../config.js';
+import { completeAi } from './ai/index.js';
 import { prisma } from '../db/prisma.js';
 import { getScriptorium } from './scriptoriumService.js';
 import { swordService } from './swordService.js';
@@ -9,8 +8,6 @@ import { swordService } from './swordService.js';
 // load, null (not thrown) when no key is configured, so every
 // LLM-calling function below checks for it explicitly rather than
 // this module failing to import at all in an environment without one.
-const anthropic = config.anthropicApiKey ? new Anthropic({ apiKey: config.anthropicApiKey }) : null;
-
 const MAX_TITLE_LENGTH = 120;
 const MAX_DESCRIPTION_LENGTH = 500;
 
@@ -513,9 +510,6 @@ const MAX_WEEK_COUNT = 26;
 export async function generateLessonDrafts(studyId, callerId, { topic, weekCount, module, outline, profileBio }) {
   await assertCanEditStudy(studyId, callerId);
 
-  if (!anthropic) {
-    throw new Error('ANTHROPIC_API_KEY is not configured on the server');
-  }
   if (!topic || !topic.trim()) {
     const err = new Error('A topic is required.');
     err.status = 400;
@@ -553,8 +547,7 @@ export async function generateLessonDrafts(studyId, callerId, { topic, weekCount
       'Respond with ONLY the markdown — no preamble, no explanation, no code fences.',
     ].join('\n');
 
-    const response = await sendPersonalizedAiRequest((request) => anthropic.messages.create(request), {
-      model: config.anthropicModel,
+    const response = await sendPersonalizedAiRequest((request) => completeAi(request), {
       max_tokens: 4096,
       ...withAiProfile({ system, messages: [{ role: 'user', content: 'Generate the study guide now.' }] }, profileBio),
     }, profileBio);
@@ -606,8 +599,7 @@ export async function generateLessonDrafts(studyId, callerId, { topic, weekCount
     'through the material in a sensible sequence.',
   ].join('\n');
 
-  const response = await sendPersonalizedAiRequest((request) => anthropic.messages.create(request), {
-    model: config.anthropicModel,
+  const response = await sendPersonalizedAiRequest((request) => completeAi(request), {
     max_tokens: 4096,
     ...withAiProfile({ system, messages: [{ role: 'user', content: `Generate the ${count}-week study plan now.` }] }, profileBio),
   }, profileBio);

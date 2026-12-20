@@ -3,6 +3,7 @@ import AdmZip from 'adm-zip';
 import path from 'node:path';
 import fs from 'node:fs';
 import { config } from '../config.js';
+import { createSwordCatalog, recoverSwordCatalog } from './swordCatalog.js';
 import { toOsis, splitOsisSequence, isRange, findReferencesInText } from './referenceParser.js';
 
 // Standard 66-book Protestant canon, OSIS short codes + King James
@@ -32,10 +33,19 @@ const BIBLE_BOOKS = [
   ['Jude', 1], ['Rev', 22],
 ];
 
-class SwordService {
-  constructor() {
-    this.sword = new NodeSwordInterface(config.swordModulesPath);
-    this._repoConfigLoaded = false;
+export class SwordService {
+  constructor(createCatalog = createSwordCatalog) {
+    recoverSwordCatalog(config.swordModulesPath);
+    this.sword = this._openSword();
+    this._nativeOperations = new Set();
+    this.refreshCatalog = createCatalog(config.swordModulesPath, async (replace) => {
+      // Downloads run in another process. Swap the catalog and reopen the
+      // binding only once async native searches and module operations finish.
+      while (this._nativeOperations.size) {
+        await Promise.allSettled(this._nativeOperations);
+      }
+      replace(() => { this.sword = this._openSword(); });
+    });
     // moduleCode -> { strongsIndex: Map(strongsKey -> occurrences),
     // verses: [{book, chapter, verse, text, strongsSequence}] }, built
     // lazily on first word/phrase-study request for that module (see
@@ -52,20 +62,30 @@ class SwordService {
     // Serializes all SWORD search calls — node-sword-interface throws if
     // getModuleSearchResults() is called concurrently.
     this._searchLock = Promise.resolve();
+  }
+
+  _openSword() {
+    const sword = new NodeSwordInterface(config.swordModulesPath);
     try {
-      this.sword.enableMarkup();
+      sword.enableMarkup();
     } catch (err) {
       console.warn('enableMarkup() failed — Strong\'s word-click will not work:', err.message);
     }
+    return sword;
   }
 
   async _ensureRepoConfig() {
-    if (this._repoConfigLoaded) return;
-    const exists = this.sword.repositoryConfigExisting();
-    if (!exists) {
-      await this.sword.updateRepositoryConfig();
+    if (!this.sword.repositoryConfigExisting()) await this.refreshCatalog();
+  }
+
+  async _runNativeOperation(operation) {
+    const pending = operation();
+    this._nativeOperations.add(pending);
+    try {
+      return await pending;
+    } finally {
+      this._nativeOperations.delete(pending);
     }
-    this._repoConfigLoaded = true;
   }
 
   async listRepositories() {
@@ -256,13 +276,13 @@ class SwordService {
 
   async installModule(repoName, moduleCode, onProgress) {
     await this._ensureRepoConfig();
-    return this.sword.installModule(repoName, moduleCode, (progress) => {
+    return this._runNativeOperation(() => this.sword.installModule(repoName, moduleCode, (progress) => {
       if (onProgress) onProgress(progress);
-    });
+    }));
   }
 
   async removeModule(moduleCode) {
-    return this.sword.uninstallModule(moduleCode);
+    return this._runNativeOperation(() => this.sword.uninstallModule(moduleCode));
   }
 
   installModuleFromZip(buffer) {
@@ -672,7 +692,9 @@ class SwordService {
     this._searchLock = nextLock;
     await currentLock;
     try {
-      const results = await this.sword.getModuleSearchResults(moduleCode, term, () => {}, searchType, searchScope);
+      const results = await this._runNativeOperation(
+        () => this.sword.getModuleSearchResults(moduleCode, term, () => {}, searchType, searchScope),
+      );
       const total = results.length;
       const slice = limit > 0 ? results.slice(0, limit) : results;
       return {

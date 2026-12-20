@@ -1,10 +1,7 @@
-import Anthropic from '@anthropic-ai/sdk';
+import { completeAi } from './ai/index.js';
 import { marked } from 'marked';
-import { config } from '../config.js';
 import { prisma } from '../db/prisma.js';
 import { findReferencesInText } from './referenceParser.js';
-
-const anthropic = config.anthropicApiKey ? new Anthropic({ apiKey: config.anthropicApiKey }) : null;
 
 // Wrap detected Bible references (e.g. "John 3:16") with .verse-ref spans so
 // the frontend click handler can show verse previews. Strips HTML tags before
@@ -84,8 +81,6 @@ export async function getCachedSummary(normalizedQuery) {
 }
 
 export async function generateAndCache(title, normalizedQuery, { dictEntries = [], wikipediaExtract = null } = {}) {
-  if (!anthropic) throw new Error('AI not configured');
-
   const contextParts = [];
   if (dictEntries.length > 0) {
     const entriesText = dictEntries
@@ -99,8 +94,7 @@ export async function generateAndCache(title, normalizedQuery, { dictEntries = [
 
   const userMessage = `Topic: "${title}"${contextParts.length > 0 ? '\n\n' + contextParts.join('\n\n') : ''}`;
 
-  const response = await anthropic.messages.create({
-    model: config.anthropicModel,
+  const response = await completeAi({
     max_tokens: 1200,
     system: `You are a biblical reference librarian creating a concise Codex overview for a self-hosted Bible study app. You will be given reference entries from the user's installed study modules and/or a Wikipedia extract — draw from these sources to ground your summary, then supplement with your own knowledge where they are incomplete. Write a focused, well-structured summary in Markdown for the given topic. Cover:
 - Who or what this is (definition, identification)
@@ -141,8 +135,6 @@ export async function generateWordStudyEntry(title, normalizedQuery, {
   dictEntries = [],
   wikipediaExtract = null,
 } = {}) {
-  if (!anthropic) throw new Error('AI not configured');
-
   const contextParts = [];
 
   if (dictionaryEntry) {
@@ -180,8 +172,7 @@ export async function generateWordStudyEntry(title, normalizedQuery, {
     contextParts.join('\n\n'),
   ].filter(Boolean).join('\n');
 
-  const response = await anthropic.messages.create({
-    model: config.anthropicModel,
+  const response = await completeAi({
     max_tokens: 1800,
     system: `You are a biblical word study librarian creating a Codex entry for a self-hosted Bible study app. You have been given every place this word or phrase appears in Scripture (in one translation). Write a usage-driven study in Markdown that:
 

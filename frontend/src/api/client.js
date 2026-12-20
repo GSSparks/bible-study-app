@@ -12,6 +12,11 @@ export function getNoteVersion() {
   return noteVersion;
 }
 
+export function subscribeToScriptureWarnings(listener) {
+  noteChange.addEventListener('scripture-warning', listener);
+  return () => noteChange.removeEventListener('scripture-warning', listener);
+}
+
 async function request(path, options = {}) {
   const isFormData = options.body instanceof FormData;
   const res = await fetch(`${BASE}${path}`, {
@@ -32,6 +37,9 @@ async function writeNote(path, options) {
   const result = await request(path, options);
   noteVersion += 1;
   noteChange.dispatchEvent(new Event('change'));
+  if (result?.invalidScriptureTags?.length) {
+    noteChange.dispatchEvent(new CustomEvent('scripture-warning', { detail: result.invalidScriptureTags }));
+  }
   return result;
 }
 
@@ -85,6 +93,7 @@ export const api = {
     return request(`/notes/highlights?${params}`);
   },
   createHighlight: (h) => request('/notes/highlights', { method: 'POST', body: JSON.stringify(h) }),
+  updateHighlightColor: (id, color) => request(`/notes/highlights/${id}`, { method: 'PATCH', body: JSON.stringify({ color }) }),
   deleteHighlight: (id) => request(`/notes/highlights/${id}`, { method: 'DELETE' }),
   listBookmarks: ({ reference, module } = {}) => {
     const params = new URLSearchParams();
@@ -191,6 +200,10 @@ export const api = {
   logout: () => request('/auth/logout', { method: 'POST' }),
   changePassword: (payload) => request('/auth/change-password', { method: 'POST', body: JSON.stringify(payload) }),
   createUser: (payload) => request('/auth/users', { method: 'POST', body: JSON.stringify(payload) }),
+  getAiConfiguration: () => request('/admin/ai'),
+  saveAiConfiguration: (payload) => request('/admin/ai', { method: 'PUT', body: JSON.stringify(payload) }),
+  listAiModels: (payload, signal) => request('/admin/ai/models', { method: 'POST', body: JSON.stringify(payload), signal }),
+  testAiConnection: (payload) => request('/admin/ai/test', { method: 'POST', body: JSON.stringify(payload) }),
   listUsers: () => request('/admin/users'),
   updateUser: (id, payload) => request(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteUser: (id) => request(`/admin/users/${id}`, { method: 'DELETE' }),

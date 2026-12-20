@@ -16,6 +16,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { installMdModuleFromZip, listMdModules } from '../services/mdModuleService.js';
+import { createSwordCatalog, recoverSwordCatalog } from '../services/swordCatalog.js';
 
 const SWORD_MODULES_PATH = process.env.SWORD_MODULES_PATH || '/data/sword-modules';
 const SEED_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'seed-modules');
@@ -34,16 +35,22 @@ const STARTER_MD = [
 ];
 
 async function seedSword() {
-  const sword = new NodeSwordInterface(SWORD_MODULES_PATH);
+  recoverSwordCatalog(SWORD_MODULES_PATH);
+  let sword = new NodeSwordInterface(SWORD_MODULES_PATH);
 
   // Ensure repo config is available (downloads from CrossWire if needed)
   try {
     if (!sword.repositoryConfigExisting()) {
-      console.log('[seed] Fetching CrossWire repository config…');
-      await sword.updateRepositoryConfig();
+      console.log('[seed] Fetching SWORD repository config…');
+      await createSwordCatalog(SWORD_MODULES_PATH)();
+      sword = new NodeSwordInterface(SWORD_MODULES_PATH);
+      if (!sword.repositoryConfigExisting()) {
+        console.warn('[seed] No SWORD repository config available — skipping SWORD seeding');
+        return;
+      }
     }
   } catch (err) {
-    console.warn('[seed] Could not load CrossWire repo config — skipping SWORD seeding:', err.message);
+    console.warn('[seed] Could not load SWORD repo config — skipping SWORD seeding:', err.message);
     return;
   }
 

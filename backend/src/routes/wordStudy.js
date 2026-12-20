@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getAiProfileBio } from '../services/aiProfileContext.js';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { buildWordStudyContext, askWordStudy } from '../services/contextBuilder.js';
+import { isModuleAvailable } from '../services/moduleVisibilityService.js';
 import { requireLogin, requireAiEnabled } from '../middleware/auth.js';
 
 export const wordStudyRouter = Router();
@@ -33,6 +34,9 @@ wordStudyRouter.post('/', async (req, res, next) => {
     if (!module || !strongsKey) {
       return res.status(400).json({ error: 'module and strongsKey are both required' });
     }
+    if (req.user.role !== 'admin' && !(await isModuleAvailable(module))) {
+      return res.status(404).json({ error: 'Study module is unavailable.' });
+    }
     const context = await buildWordStudyContext({ module, strongsKey });
     res.json(context);
   } catch (err) {
@@ -47,7 +51,12 @@ wordStudyRouter.post('/ask', aiLimiter, async (req, res, next) => {
     if (!context) {
       return res.status(400).json({ error: 'context is required' });
     }
+
+    if (context.module && req.user.role !== 'admin' && !(await isModuleAvailable(context.module))) {
+      return res.status(404).json({ error: 'Study module is unavailable.' });
+    }
     const result = await askWordStudy({ context, profileBio: getAiProfileBio(req.user) });
+
     res.json(result);
   } catch (err) {
     next(err);

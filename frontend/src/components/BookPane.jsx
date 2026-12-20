@@ -280,7 +280,7 @@ export default function BookPane({ module, initialScrollY = 0, onScrollChange, i
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="min-h-0 flex-1 overflow-y-auto bg-page px-8 py-6 font-display text-base leading-relaxed text-ink"
+        className="min-h-0 flex-1 overflow-y-auto bg-page px-8 py-6 reading-text font-display text-base leading-relaxed text-ink"
       >
         {loading ? (
           <p className="text-sm text-pageMuted">Loading…</p>

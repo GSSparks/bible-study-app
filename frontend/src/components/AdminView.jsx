@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import AiConfigurationTab from './AiConfigurationTab.jsx';
 import { X } from 'lucide-react';
 import { api } from '../api/client.js';
 import { FONTS, applyFont, applyCustomThemeColors, clearCustomThemeColors } from '../utils/themes.js';
 
-const TABS = ['Users', 'Modules', 'Posts', 'Media', 'Metrics', 'Branding', 'Devotionals', 'Reading Plans', 'Codex'];
+const TABS = ['Users', 'Modules', 'Posts', 'Media', 'Metrics', 'Branding', 'Devotionals', 'Reading Plans', 'Codex', 'AI'];
 const MODULE_TYPES = ['BIBLE', 'COMMENTARY', 'DICT', 'BOOK'];
 
 function formatBytes(bytes) {
@@ -45,6 +46,7 @@ export default function AdminView() {
         {tab === 'Devotionals' && <DevotionalsTab />}
         {tab === 'Reading Plans' && <ReadingPlansTab />}
         {tab === 'Codex' && <CodexTab />}
+        {tab === 'AI' && <AiConfigurationTab />}
       </div>
     </div>
   );

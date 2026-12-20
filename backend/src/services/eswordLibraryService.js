@@ -1,3 +1,8 @@
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { config } from '../config.js';
+import { CATALOG_INTERVAL_MS, CATALOG_RETRY_MS, readCatalogJson, writeCatalogJson } from './catalogRefresh.js';
+
 const BASE_URL = 'https://www.eswordlibrary.com';
 const FETCH_HEADERS = {
   'User-Agent': 'Mozilla/5.0 (compatible; Scriptorium/1.0)',
@@ -68,46 +73,88 @@ function inferZipType(filename) {
   return 'BOOK';
 }
 
-let catalogCache = null;
-let catalogCacheTime = 0;
-const CATALOG_TTL_MS = 10 * 60 * 1000;
+export function createESwordCatalog(cacheFile) {
+  let cache;
+  let inFlight;
+  const load = () => cache ??= readCatalogJson(cacheFile).then((saved) => saved?.pages ?? {});
 
-export async function fetchCatalog() {
-  if (catalogCache && Date.now() - catalogCacheTime < CATALOG_TTL_MS) {
-    return catalogCache;
+  function dueAt(page, now) {
+    if (page?.retryAt > now && page.retryAt <= now + CATALOG_RETRY_MS) return page.retryAt;
+    const last = page?.lastSuccessfulRefresh;
+    return Number.isFinite(last) && last <= now ? last + CATALOG_INTERVAL_MS : 0;
   }
-  const allEntries = [];
-  const BATCH = 6;
-  for (let i = 0; i < ALPHALIST_PAGES.length; i += BATCH) {
-    const batch = ALPHALIST_PAGES.slice(i, i + BATCH);
-    const pages = await Promise.all(batch.map(fetchAlphalistPage));
-    for (const entries of pages) allEntries.push(...entries);
+
+  async function refresh() {
+    const state = await load();
+    const now = Date.now();
+    const pagesDue = ALPHALIST_PAGES.filter((url) => dueAt(state[url], now) <= now);
+    if (!pagesDue.length) return Math.min(...ALPHALIST_PAGES.map((url) => dueAt(state[url], now)));
+
+    const results = [];
+    const BATCH = 6;
+    for (let i = 0; i < pagesDue.length; i += BATCH) {
+      const batch = pagesDue.slice(i, i + BATCH);
+      results.push(...await Promise.allSettled(batch.map(fetchAlphalistPage)));
+    }
+
+    const completed = Date.now();
+    const pages = { ...state };
+    const failed = [];
+    for (const [index, result] of results.entries()) {
+      const url = pagesDue[index];
+      if (result.status === 'fulfilled') {
+        pages[url] = { entries: result.value, lastSuccessfulRefresh: completed };
+      } else {
+        pages[url] = { ...pages[url], retryAt: completed + CATALOG_RETRY_MS };
+        failed.push(`${new URL(url).pathname} (${result.reason.message})`);
+      }
+    }
+    await mkdir(path.dirname(cacheFile), { recursive: true });
+    await writeCatalogJson(cacheFile, { pages });
+    cache = Promise.resolve(pages);
+    console.log(`[catalog] e-Sword refreshed ${pagesDue.length - failed.length} of ${pagesDue.length} due pages`);
+    if (failed.length) {
+      console.warn('[catalog] e-Sword pages unavailable; retrying in 6 hours:', failed.join(', '));
+    }
+    return Math.min(...ALPHALIST_PAGES.map((url) => dueAt(pages[url], completed)));
   }
-  // Deduplicate by filename — the same module can appear on multiple alphalist pages,
-  // potentially with different URL timestamps each time.
-  const seen = new Set();
-  const result = allEntries.filter((e) => {
-    if (seen.has(e.filename)) return false;
-    seen.add(e.filename);
-    return true;
-  });
-  catalogCache = result;
-  catalogCacheTime = Date.now();
-  return result;
+
+  function refreshCatalog() {
+    inFlight ??= refresh().finally(() => { inFlight = undefined; });
+    return inFlight;
+  }
+
+  async function fetchCatalog() {
+    let pages = await load();
+    if (!Object.values(pages).some((page) => Array.isArray(page.entries))) {
+      await refreshCatalog();
+      pages = await load();
+    }
+    // The same filename can occur on multiple pages with different download URLs.
+    const seen = new Set();
+    return ALPHALIST_PAGES.flatMap((url) => pages[url]?.entries ?? []).filter((entry) => {
+      if (seen.has(entry.filename)) return false;
+      seen.add(entry.filename);
+      return true;
+    });
+  }
+
+  return { fetchCatalog, refreshCatalog };
 }
 
+export const { fetchCatalog, refreshCatalog } = createESwordCatalog(
+  path.join(config.swordModulesPath, '.esword-library-catalog.json'),
+);
+
 async function fetchAlphalistPage(url) {
-  try {
-    const res = await fetch(url, {
-      headers: FETCH_HEADERS,
-      signal: AbortSignal.timeout(30000),
-    });
-    if (!res.ok) return [];
-    const html = await res.text();
-    return parseAlphalistPage(html);
-  } catch {
-    return [];
-  }
+  const res = await fetch(url, {
+    headers: FETCH_HEADERS,
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const html = await res.text();
+  if (!/dlm-download-link/i.test(html)) throw new Error('Unexpected alphalist page');
+  return parseAlphalistPage(html);
 }
 
 function parseAlphalistPage(html) {
