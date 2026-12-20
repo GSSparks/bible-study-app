@@ -93,6 +93,8 @@ it('autosaves the reading layout and restores the last saved choice if a request
 
   render(<AccountSettings />);
   const layout = screen.getByLabelText('Bible reading layout');
+  const size = screen.getByLabelText('Reading text size');
+  fireEvent.change(size, { target: { value: '135' } });
   expect(layout).toHaveValue('paragraph');
   expect(screen.queryByRole('button', { name: /save bible reading layout/i })).toBeNull();
 
@@ -103,6 +105,7 @@ it('autosaves the reading layout and restores the last saved choice if a request
   expect(layout).toHaveValue('verse-by-verse');
 
   fireEvent.change(layout, { target: { value: 'paragraph' } });
+  expect(size).toHaveValue('135');
   expect(saveLayout).toHaveBeenNthCalledWith(2, 'paragraph');
   expect(await screen.findByRole('alert')).toHaveTextContent('Layout could not be saved.');
   expect(layout).toBeEnabled();
