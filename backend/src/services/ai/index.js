@@ -25,7 +25,8 @@ function safeProviderError(error, name) {
   if (error.status === 400 || error.status === 422) {
     return aiError(502, `${name} rejected the request. Verify that the selected model supports this AI feature.`);
   }
-  if (error.name === 'APIConnectionTimeoutError' || error.status === 408 || error.status === 504) {
+  if (error.name === 'APIConnectionTimeoutError' || error.message === 'Request timed out.'
+      || error.status === 408 || error.status === 504) {
     return aiError(504, `The ${name} request timed out. Try again shortly.`);
   }
   return aiError(503, `${name} is unavailable or the connection failed. Try again shortly.`);

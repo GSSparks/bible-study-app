@@ -9,8 +9,8 @@ parser.set_options({ osis_compaction_strategy: 'bcv', book_alone_strategy: 'full
 const SCRIPTURE_TAG = /\[\[([^\[\]\r\n]*)\]\](?![\[(])/g;
 
 function explicitReferences(node, source) {
-  const start = node.position?.start.offset;
-  const end = node.position?.end.offset;
+  const start = node.position?.start?.offset;
+  const end = node.position?.end?.offset;
   if (start == null || end == null) return [];
   const raw = source.slice(start, end);
   const matches = [];
