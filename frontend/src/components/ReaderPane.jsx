@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api/client.js';
+import { BibleReadingLayoutContext } from '../contexts/BibleReadingLayoutContext.js';
 import useScriptureNotes from '../hooks/useScriptureNotes.js';
 import { getAdjacentChapter, BIBLE_BOOKS } from '../utils/bibleBooks.js';
 import { parseVerseTokens, collectStrongsKeys } from '../utils/parseInterlinear.js';
+import { verseFocusIndex, verseFocusPoints } from '../utils/verseFocus.js';
 import { annotateCodexRefs } from '../utils/codexAnnotate.js';
 import { resolveScriptureSelection, verseKeyToRef } from '../utils/scriptureSelection.js';
 import VerseCommentaryEditor from './VerseCommentaryEditor.jsx';
 import VerseNotesPopup from './VerseNotesPopup.jsx';
 import ShareFindingModal from './ShareFindingModal.jsx';
 import ScriptureSelectionToolbar from './ScriptureSelectionToolbar.jsx';
-import { verseAtFocusLine } from '../utils/verseFocus.js';
 
 const BOOK_BY_OSIS = Object.fromEntries(BIBLE_BOOKS.map((b) => [b.osis, b]));
 
@@ -138,6 +139,8 @@ export default function ReaderPane({
   onSearchTopical,
   secondary = false,
 }) {
+  const readingLayout = useContext(BibleReadingLayoutContext);
+  const verseByVerse = readingLayout === 'verse-by-verse';
   const [verses, setVerses] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -167,6 +170,8 @@ export default function ReaderPane({
   const slotMetaRef     = useRef([]);          // ordered [{ key, book, chapter }]
   const scrollContainerRef = useRef(null);     // this component's root div
   const actualScrollRef    = useRef(null);     // resolved scroll ancestor (differs when noScroll=true)
+  const checkReflowRef = useRef(null);
+  const reflowScrollTop = useRef(null);
   const topSentinelRef     = useRef(null);
   const bottomSentinelRef  = useRef(null);
   const verseRefs          = useRef(new Map()); // verseKey → span DOM element
@@ -223,6 +228,19 @@ export default function ReaderPane({
       >
         <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
       </button>
+    );
+  }
+
+  function renderVerseLabel(verse, verseKey, numberClassName) {
+    const number = <sup data-verse-number="true" className={numberClassName}>{verse.verseNr}</sup>;
+    const indicator = renderNoteIndicator(verse, verseKey);
+    if (!verseByVerse) return <>{number}{indicator}</>;
+
+    return (
+      <span className="bible-verse-gutter">
+        <span className="bible-verse-note-slot">{indicator}</span>
+        {number}
+      </span>
     );
   }
 
@@ -479,46 +497,89 @@ export default function ReaderPane({
   }, [onScrollNavigate, onNavigate]);
 
   useEffect(() => {
-    if (!focusMode) return;
     const container = actualScrollRef.current;
-    if (!container) return;
+    if (!focusMode || !container) return;
     let raf = null;
     let endTimer = null;
+    let wheelScrollTop = null;
 
-    function evaluate() {
+    function focusVerse(verseKey) {
       const emit = scrollNavigateRef.current;
-      if (!emit || programmaticActive.current) return;
-      // User is manually scrolling — cancel any deferred programmatic scroll
-      pendingScroll.current = false;
-      const focusLine = container.getBoundingClientRect().top + container.clientHeight * 0.35;
-      const elements = scrollContainerRef.current.querySelectorAll('[data-versekey]');
-      const verseKey = verseAtFocusLine(elements, focusLine);
-      if (!verseKey || verseKey === lastEmittedKey.current) return;
+      if (!emit || !verseKey || verseKey === lastEmittedKey.current) return;
       lastEmittedKey.current = verseKey;
-      const parts = verseKey.split('-');
-      const refString = `${parts.slice(0, -2).join('-')} ${parts[parts.length - 2]}:${parts[parts.length - 1]}`;
       if (!secondary) {
-        scrollEmittedRefs.current.add(refString);
-        emit(refString);
+        const ref = verseKeyToRef(verseKey);
+        scrollEmittedRefs.current.add(ref);
+        emit(ref);
       }
       setFocusedVerseKey(verseKey);
     }
 
+    function focusLine() {
+      return container.getBoundingClientRect().top + container.clientHeight * 0.35;
+    }
+
+    function focusPoints() {
+      return verseFocusPoints(scrollContainerRef.current.querySelectorAll('[data-versekey]'));
+    }
+
+    function evaluate() {
+      if (!scrollNavigateRef.current || programmaticActive.current || container.scrollTop === reflowScrollTop.current ||
+          container.scrollTop === wheelScrollTop) return;
+      reflowScrollTop.current = null;
+      wheelScrollTop = null;
+      pendingScroll.current = false;
+      const points = focusPoints();
+      focusVerse(points[verseFocusIndex(points, focusLine())]?.key);
+    }
+
+    function onWheel(event) {
+      if (!scrollNavigateRef.current || !event.cancelable || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const { deltaMode, deltaX, deltaY } = event;
+      if (Math.abs(deltaY) <= Math.abs(deltaX)) return;
+
+      const points = focusPoints();
+      const line = focusLine();
+      const steppedIndex = container.scrollTop === wheelScrollTop
+        ? points.findIndex(({ key }) => key === lastEmittedKey.current)
+        : -1;
+      const current = steppedIndex >= 0 ? steppedIndex : verseFocusIndex(points, line);
+      const step = Math.sign(deltaY);
+      const adjacent = points[current + step];
+      if (!adjacent) return;
+
+      // Pixel-mode wheels can jump over short verses; line/page-mode wheels
+      // use browser-dependent distances. Keep a wheel step to one verse when
+      // it would otherwise jump, while allowing scrolling within a long verse.
+      const lineHeight = parseFloat(getComputedStyle(container).lineHeight) || 24;
+      const pixels = deltaY * (deltaMode === 1 ? lineHeight : deltaMode === 2 ? container.clientHeight : 1);
+      const projected = verseFocusIndex(points, line + pixels);
+      if (Math.abs(projected - current) < (deltaMode === 0 ? 2 : 1)) return;
+
+      event.preventDefault();
+      pendingScroll.current = false;
+      programmaticActive.current = false;
+      const nextAfter = points[current + step + 1];
+      const inset = nextAfter ? Math.min(1, (nextAfter.top - adjacent.top) / 2) : 1;
+      container.scrollTop += adjacent.top + inset - line;
+      wheelScrollTop = container.scrollTop;
+      focusVerse(adjacent.key);
+    }
+
     function onScroll() {
-      // Throttle live updates to one per animation frame
       if (!raf) {
         raf = requestAnimationFrame(() => { raf = null; evaluate(); });
       }
-      // Final evaluation after scroll settles — fixes cases where the rAF snapshot
-      // landed mid-animation on the wrong verse (e.g. one scroll-wheel click)
       clearTimeout(endTimer);
       endTimer = setTimeout(evaluate, 100);
     }
 
     container.addEventListener('scroll', onScroll, { passive: true });
+    container.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       clearTimeout(endTimer);
       container.removeEventListener('scroll', onScroll);
+      container.removeEventListener('wheel', onWheel);
       if (raf) cancelAnimationFrame(raf);
     };
   }, [focusMode, secondary]);
@@ -563,6 +624,66 @@ export default function ReaderPane({
         }
       });
   }, [interlinearMode, verses]);
+
+  const hasVerses = verses.length > 0;
+
+  useEffect(() => {
+    const content = selectionContentRef.current;
+    const container = actualScrollRef.current;
+    if (!focusMode || !content || !container) return;
+
+    let previous;
+    let anchor;
+
+    function checkReflow() {
+      const width = content.clientWidth;
+      if (!width) return; // Keep the anchor when the workspace is hidden behind Settings.
+
+      const layout = content.dataset.readingLayout;
+      const fontSize = getComputedStyle(content).fontSize;
+      const reflowed = previous && (
+        width !== previous.width || layout !== previous.layout || fontSize !== previous.fontSize
+      );
+      previous = { width, layout, fontSize };
+
+      const key = lastEmittedKey.current;
+      const verse = verseRefs.current.get(key);
+      if (!verse || programmaticActive.current || pendingScroll.current) {
+        anchor = null;
+        return;
+      }
+
+      const containerTop = container.getBoundingClientRect().top;
+      let offset = verse.getBoundingClientRect().top - containerTop;
+      if (reflowed && anchor?.key === key && Math.abs(offset - anchor.offset) >= 1) {
+        const before = container.scrollTop;
+        container.scrollTop += offset - anchor.offset;
+        if (container.scrollTop !== before) reflowScrollTop.current = container.scrollTop;
+        offset = verse.getBoundingClientRect().top - containerTop;
+      }
+
+      anchor = offset < container.clientHeight && verse.getBoundingClientRect().bottom > containerTop
+        ? { key, offset }
+        : null;
+    }
+
+    checkReflowRef.current = checkReflow;
+    checkReflow();
+    const observer = new ResizeObserver(checkReflow);
+    observer.observe(content);
+    observer.observe(container);
+    container.addEventListener('scroll', checkReflow, { passive: true });
+    return () => {
+      observer.disconnect();
+      container.removeEventListener('scroll', checkReflow);
+      checkReflowRef.current = null;
+      reflowScrollTop.current = null;
+    };
+  }, [focusMode, hasVerses, module]);
+
+  useLayoutEffect(() => {
+    checkReflowRef.current?.();
+  }, [readingLayout, focusedVerseKey]);
 
   function toggleInterlinear() {
     if (onInterlinearToggle) {
@@ -850,8 +971,8 @@ export default function ReaderPane({
       {verses.length > 0 && (
         <div
           ref={selectionContentRef}
-          className="max-w-2xl font-display text-base leading-relaxed text-pageText verse-content"
-          className="max-w-2xl font-display text-base leading-relaxed reading-text text-pageText verse-content"
+          data-reading-layout={readingLayout}
+          className="font-display text-base leading-relaxed reading-text text-pageText verse-content bible-reader-text"
           onClick={handleClick}
           onPointerDown={(event) => { selectionPointer.current = event.pointerType; }}
           onContextMenu={handleContextMenu}
@@ -898,37 +1019,38 @@ export default function ReaderPane({
                           else verseRefs.current.delete(verseKey);
                         }}
                         className={[
-                          'inline-flex flex-wrap items-start gap-x-1.5 gap-y-2',
+                          'bible-verse-row bible-verse-interlinear inline-flex flex-wrap items-start gap-x-1.5 gap-y-2',
                           hlEntry ? HIGHLIGHT_BG[hlEntry.color] : '',
                           isFocused ? 'bg-brass/10' : '',
                         ].filter(Boolean).join(' ')}
                       >
-                        <sup data-verse-number="true" className="mt-1 cursor-pointer select-none text-xs text-pageAccent hover:text-brass">{v.verseNr}</sup>
-                        {renderNoteIndicator(v, verseKey)}
-                        {tokens.map((tok, ti) =>
-                          tok.type === 'text' ? (
-                            <span key={ti} data-scripture-text className="reading-text font-display text-sm text-pageText">{tok.text}</span>
-                          ) : (
-                            <span key={ti} className="inline-flex flex-col items-center gap-0.5 text-center">
-                              <span data-scripture-text data-strong={tok.strong} className="reading-text font-display text-sm leading-snug text-pageText">{tok.word}</span>
-                              <button
-                                className="font-mono text-micro leading-none text-verdigris hover:text-brass"
-                                onClick={(e) => { e.stopPropagation(); onStrongsClick?.(tok.strong, e, tok.morph, tok.word, module); }}
-                              >
-                                {tok.strong.split(',')[0]}
-                              </button>
-                              <span className="text-micro leading-none italic text-pageMuted">
-                                {strongsCache.get(tok.strong.split(',')[0]) ?? '…'}
+                        {renderVerseLabel(v, verseKey, 'mt-1 cursor-pointer select-none text-xs text-pageAccent hover:text-brass')}
+                        <span className="bible-verse-body">
+                          {tokens.map((tok, ti) =>
+                            tok.type === 'text' ? (
+                              <span key={ti} data-scripture-text className="reading-text font-display text-sm text-pageText">{tok.text}</span>
+                            ) : (
+                              <span key={ti} className="inline-flex flex-col items-center gap-0.5 text-center">
+                                <span data-scripture-text data-strong={tok.strong} className="reading-text font-display text-sm leading-snug text-pageText">{tok.word}</span>
+                                <button
+                                  className="font-mono text-micro leading-none text-verdigris hover:text-brass"
+                                  onClick={(e) => { e.stopPropagation(); onStrongsClick?.(tok.strong, e, tok.morph, tok.word, module); }}
+                                >
+                                  {tok.strong.split(',')[0]}
+                                </button>
+                                <span className="text-micro leading-none italic text-pageMuted">
+                                  {strongsCache.get(tok.strong.split(',')[0]) ?? '…'}
+                                </span>
                               </span>
-                            </span>
-                          )
-                        )}
+                            )
+                          )}
+                        </span>
                       </span>
                     );
                   })}
                 </div>
               ) : (
-                <p className="break-words">
+                <p>
                   {seg.verses.map((v) => {
                     const verseKey = `${v.bibleBookShortTitle}-${v.chapter}-${v.verseNr}`;
                     const isFocused = focusMode && verseKey === focusedVerseKey;
@@ -942,14 +1064,15 @@ export default function ReaderPane({
                           else verseRefs.current.delete(verseKey);
                         }}
                         className={[
-                          'rounded',
+                          'bible-verse-row rounded',
                           hlEntry ? HIGHLIGHT_BG[hlEntry.color] : '',
                           isFocused ? 'bg-brass/10' : '',
                         ].filter(Boolean).join(' ')}
                       >
-                        <sup data-verse-number="true" className="mr-1 cursor-pointer select-none text-xs text-pageAccent hover:text-brass">{v.verseNr}</sup>
-                        {renderNoteIndicator(v, verseKey)}
-                        <span data-scripture-text dangerouslySetInnerHTML={{ __html: annotateCodexRefs(v.content, codexEntries) }} />{' '}
+                        {renderVerseLabel(v, verseKey, 'mr-1 cursor-pointer select-none text-xs text-pageAccent hover:text-brass')}
+                        <span className="bible-verse-body">
+                          <span data-scripture-text dangerouslySetInnerHTML={{ __html: annotateCodexRefs(v.content, codexEntries) }} />
+                        </span>{' '}
                       </span>
                     );
                   })}

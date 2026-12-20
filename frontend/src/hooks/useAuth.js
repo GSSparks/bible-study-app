@@ -58,6 +58,13 @@ export function useAuth() {
     setUser(null);
   }
 
+  async function saveBibleReadingLayout(bibleReadingLayout) {
+    const { user: updated } = await api.updateMyProfile({ bibleReadingLayout });
+    setUser(current => current?.id === updated.id
+      ? { ...current, bibleReadingLayout: updated.bibleReadingLayout }
+      : current);
+  }
+
   async function saveReadingTextSize(readingTextSize) {
     const { user: updated } = await api.updateMyProfile({ readingTextSize });
     setUser(current => current?.id === updated.id
@@ -65,5 +72,5 @@ export function useAuth() {
       : current);
   }
 
-  return { user, setupRequired, loading, error, bootstrap, login, logout, refresh, saveReadingTextSize };
+  return { user, setupRequired, loading, error, bootstrap, login, logout, refresh, saveBibleReadingLayout, saveReadingTextSize };
 }

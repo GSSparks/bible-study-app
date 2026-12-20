@@ -3,7 +3,7 @@ import { api } from '../api/client.js';
 import Avatar from './Avatar.jsx';
 
 const MAX_BIO_LENGTH = 1000;
-export default function SettingsView({ user, onUserUpdate, onSaveReadingTextSize, onOpenChangePassword, defaultBibleModule, onSetDefaultBibleModule, defaultCommentaryModule, onSetDefaultCommentaryModule, defaultDictionaryModule, onSetDefaultDictionaryModule }) {
+export default function SettingsView({ user, onUserUpdate, onSaveBibleReadingLayout, onSaveReadingTextSize, onOpenChangePassword, defaultBibleModule, onSetDefaultBibleModule, defaultCommentaryModule, onSetDefaultCommentaryModule, defaultDictionaryModule, onSetDefaultDictionaryModule }) {
   const username = user?.username ?? '';
 
   // --- Profile (display name, bio, avatar) ---
@@ -393,6 +393,11 @@ export default function SettingsView({ user, onUserUpdate, onSaveReadingTextSize
               </label>
             </div>
           )}
+          <BibleReadingLayout
+            key={`layout-${user?.id}`}
+            savedLayout={user?.bibleReadingLayout ?? 'paragraph'}
+            onSave={onSaveBibleReadingLayout}
+          />
           <ReadingTextSize key={user?.id} savedSize={user?.readingTextSize ?? 100} onSave={onSaveReadingTextSize} />
         </div>
 
@@ -525,5 +530,45 @@ function ReadingTextSize({ savedSize, onSave }) {
         {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
       </fieldset>
     </form>
+  );
+}
+
+function BibleReadingLayout({ savedLayout, onSave }) {
+  const [pendingLayout, setPendingLayout] = useState(null);
+  const [error, setError] = useState(null);
+
+  async function changeLayout(event) {
+    const nextLayout = event.target.value;
+    setPendingLayout(nextLayout);
+    setError(null);
+    try {
+      await onSave(nextLayout);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPendingLayout(null);
+    }
+  }
+
+  return (
+    <div className="mt-4 space-y-2 border-t border-rule pt-4">
+      <label htmlFor="bible-reading-layout" className="block text-xs text-parchment">Bible reading layout</label>
+      <p id="bible-reading-layout-description" className="text-xs text-muted">
+        Choose how Scripture text is displayed in the Bible reader.
+      </p>
+      <select
+        id="bible-reading-layout"
+        aria-describedby="bible-reading-layout-description"
+        value={pendingLayout ?? savedLayout}
+        onChange={changeLayout}
+        disabled={pendingLayout !== null}
+        className="block w-full rounded border border-rule bg-ink px-3 py-2 text-sm text-parchment focus:border-brass disabled:opacity-50"
+      >
+        <option value="paragraph">Paragraph</option>
+        <option value="verse-by-verse">Verse-by-verse</option>
+      </select>
+      {pendingLayout !== null && <p role="status" className="text-xs text-muted">Saving…</p>}
+      {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
+    </div>
   );
 }

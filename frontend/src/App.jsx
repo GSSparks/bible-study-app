@@ -1,5 +1,6 @@
 import BootstrapScreen from './components/BootstrapScreen.jsx';
 import AppShell from './components/AppShell.jsx';
+import { BibleReadingLayoutContext } from './contexts/BibleReadingLayoutContext.js';
 import { useAuth } from './hooks/useAuth.js';
 
 export default function App() {
@@ -21,5 +22,9 @@ export default function App() {
   // (Study Mode's reading/search) stay fully usable without an
   // account; AppShell itself handles what to show/hide based on
   // auth.user being null.
-  return <AppShell auth={auth} />;
+  return (
+    <BibleReadingLayoutContext.Provider value={auth.user?.bibleReadingLayout ?? 'paragraph'}>
+      <AppShell auth={auth} />
+    </BibleReadingLayoutContext.Provider>
+  );
 }

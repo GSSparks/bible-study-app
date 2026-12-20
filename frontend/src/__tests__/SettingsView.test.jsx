@@ -1,4 +1,5 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { api } from '../api/client.js';
@@ -70,4 +71,43 @@ it('preserves opt-out and re-enable controls while displaying the current AI sta
   expect(screen.getByText('Disabled')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Re-enable' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Opt out' })).not.toBeInTheDocument();
+});
+
+it('autosaves the reading layout and restores the last saved choice if a request fails', async () => {
+  const saveLayout = vi.fn()
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error('Layout could not be saved.'));
+
+  function AccountSettings() {
+    const [layout, setLayout] = useState('paragraph');
+    return (
+      <SettingsView
+        user={{ id: 'reader', username: 'reader', bibleReadingLayout: layout }}
+        onSaveBibleReadingLayout={async next => {
+          await saveLayout(next);
+          setLayout(next);
+        }}
+      />
+    );
+  }
+
+  render(<AccountSettings />);
+  const layout = screen.getByLabelText('Bible reading layout');
+  const size = screen.getByLabelText('Reading text size');
+  fireEvent.change(size, { target: { value: '135' } });
+  expect(layout).toHaveValue('paragraph');
+  expect(screen.queryByRole('button', { name: /save bible reading layout/i })).toBeNull();
+
+  fireEvent.change(layout, { target: { value: 'verse-by-verse' } });
+  expect(saveLayout).toHaveBeenNthCalledWith(1, 'verse-by-verse');
+  expect(layout).toBeDisabled();
+  await waitFor(() => expect(layout).toBeEnabled());
+  expect(layout).toHaveValue('verse-by-verse');
+
+  fireEvent.change(layout, { target: { value: 'paragraph' } });
+  expect(size).toHaveValue('135');
+  expect(saveLayout).toHaveBeenNthCalledWith(2, 'paragraph');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Layout could not be saved.');
+  expect(layout).toBeEnabled();
+  expect(layout).toHaveValue('verse-by-verse');
 });
