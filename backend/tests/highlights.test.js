@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { getApp, createAuthAgent, bootstrapTestAdmin } from './helpers.js';
+import { getApp, createAuthAgent, bootstrapTestAdmin, createTestUser, loginAs } from './helpers.js';
 
 describe('Highlights routes', () => {
   let app;
@@ -50,6 +50,26 @@ describe('Highlights routes', () => {
     expect(del.status).toBe(204);
     const list = await agent.get('/api/notes/highlights?reference=John 3:16');
     expect(list.body.length).toBe(0);
+  });
+
+  it('PATCH updates a personal highlight in place and protects other users’ highlights', async () => {
+    const owner = createAuthAgent(app);
+    const other = createAuthAgent(app);
+    await bootstrapTestAdmin(owner);
+    await createTestUser(owner, { username: 'reader' });
+    await loginAs(other, 'reader', 'userpass123');
+
+    const original = { reference: 'John 3:16', module: 'KJV', color: 'yellow' };
+    const created = await owner.post('/api/notes/highlights').send(original);
+    const path = `/api/notes/highlights/${created.body.id}`;
+    expect((await other.patch(path).send({ color: 'green' })).status).toBe(404);
+    expect((await owner.patch(path).send({ color: 'unknown' })).status).toBe(400);
+    expect((await owner.get('/api/notes/highlights')).body).toMatchObject([original]);
+
+    expect((await owner.patch(path).send({ color: 'green' })).status).toBe(204);
+    expect((await owner.get('/api/notes/highlights')).body).toMatchObject([
+      { ...original, id: created.body.id, color: 'green' },
+    ]);
   });
 
   it('DELETE /api/notes/highlights/:id returns 404 for non-existent id', async () => {
