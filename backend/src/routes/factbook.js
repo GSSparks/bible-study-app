@@ -5,7 +5,6 @@ import { filterAvailableModules } from '../services/moduleVisibilityService.js';
 import { getCachedSummary, generateAndCache, generateWordStudyEntry, updateEntry, listAllCached } from '../services/factbookSummaryService.js';
 import { buildWordStudyContext, buildPhraseStudyContext } from '../services/contextBuilder.js';
 import { canUseAi } from '../services/aiProfileContext.js';
-import { requireLogin, requireAdmin } from '../middleware/auth.js';
 import { requireLogin, requireAdmin, requireAiEnabled } from '../middleware/auth.js';
 import { prisma } from '../db/prisma.js';
 
