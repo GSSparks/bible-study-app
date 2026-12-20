@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import MDEditor from '@uiw/react-md-editor';
-import Markdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { scriptureEditorPreview } from '../utils/rehypeVerseRefs.js';
 import { Bot, ChevronLeft, Download, ExternalLink, Plus, Search, StickyNote, Trash2, X } from 'lucide-react';
 import { api } from '../api/client.js';
 import '@uiw/react-md-editor/markdown-editor.css';
@@ -9,7 +8,7 @@ import '@uiw/react-markdown-preview/markdown.css';
 import RichContent from './RichContent.jsx';
 
 function stripLeadingHeading(body) {
-  return body?.replace(/^#{1,6}\s+.+\n?/, '').trim() ?? '';
+  return body?.replace(/^#{1,6}\s+(?!.*\[\[).+\n?/, '').trim() ?? '';
 }
 
 function cleanTitle(title) {
@@ -142,7 +141,7 @@ export default function NotesView({ isLoggedIn, onOpenInCell, onOpenInBible, bib
   async function exportNotes() {
     const md = notes.map((n) => {
       const title = cleanTitle(n.title) || n.reference || 'Untitled';
-      const body = stripLeadingHeading(n.body) || '';
+      const body = n.body || '';
       const meta = [];
       if (n.reference) meta.push(n.reference);
       if (n.fromAssistant) meta.push('AI generated');
@@ -157,6 +156,23 @@ export default function NotesView({ isLoggedIn, onOpenInCell, onOpenInBible, bib
     a.download = 'scriptorium-notes.md';
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function importMarkdown(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setSaving(true);
+    try {
+      const body = await file.text();
+      if (!body.trim()) throw new Error('The Markdown file is empty.');
+      const note = await api.createNote({ title: file.name.replace(/\.md$/i, ''), body });
+      await refresh();
+      setEditingId(null);
+      setSelectedId(note.id);
+      setMobileShowDetail(true);
+    } catch (err) { setError(err.message); }
+    finally { setSaving(false); }
   }
   if (!isLoggedIn) {
     return (
@@ -181,6 +197,11 @@ export default function NotesView({ isLoggedIn, onOpenInCell, onOpenInBible, bib
           <div className="flex items-center gap-2">
             <StickyNote size={16} className="text-brass" />
             <h1 className="font-display flex-1 text-base font-semibold text-parchment">Notes</h1>
+            <label className="cursor-pointer rounded border border-rule px-2 py-1 text-xs text-muted hover:text-parchment focus-within:ring-1 focus-within:ring-brass">
+              Import
+              <input type="file" accept=".md,.markdown,text/markdown" aria-label="Import Markdown note"
+                className="sr-only" disabled={saving || showEditor} onChange={importMarkdown} />
+            </label>
             <button
             onClick={exportNotes}
             className="flex items-center gap-1 rounded border border-rule px-2 py-1 text-xs text-muted hover:border-brass hover:text-parchment"
@@ -339,7 +360,7 @@ function NoteViewer({ note, onEdit, onDelete, onOpenInCell, onNavigate, onNaviga
     if (note.reference) meta.push(note.reference);
     if (note.fromAssistant) meta.push('AI generated');
     const metaLine = meta.length ? `> ${meta.join(' · ')}\n\n` : '';
-    const md = `# ${title}\n\n${metaLine}${displayBody || ''}\n`;
+    const md = `# ${title}\n\n${metaLine}${note.body || ''}\n`;
 
     const blob = new Blob([md], { type: 'text/markdown' });
     const url = URL.createObjectURL(blob);
@@ -463,7 +484,7 @@ function NoteEditorPanel({ open, editingId, editTitle, setEditTitle, editBody, s
             placeholder="Title (optional)"
             className="mb-4 w-full bg-transparent font-display text-2xl text-pageText placeholder:text-pageMuted/40 focus:outline-none"
           />
-          <MDEditor value={editBody} onChange={(v) => setEditBody(v || '')} height={500} preview="edit" />
+          <MDEditor value={editBody} onChange={(v) => setEditBody(v || '')} height={500} preview="edit" previewOptions={scriptureEditorPreview} />
         </div>
       </div>
     </>

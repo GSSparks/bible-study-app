@@ -28,6 +28,33 @@ describe('Notes routes', () => {
   describe('Authenticated CRUD', () => {
     let noteId;
 
+    it('derives and refreshes explicit associations while preserving the direct reference', async () => {
+      agent = createAuthAgent(app);
+      await bootstrapTestAdmin(agent);
+      const body = [
+        '[[John 3:16-4:3]] [[Jn 3:16]] [[Rom 5:8]] [[John 3:999]] [[John 3:16-99]]',
+        'Isaiah 53:5 `[[Matthew 5:4]]` \\[[Matthew 5:5]]',
+        '```md\n[[Matthew 5:6]]\n```',
+      ].join('\n\n');
+      const note = await agent.post('/api/notes').send({ reference: 'John 3:16', body }).expect(201);
+      expect(note.body.invalidScriptureTags).toEqual(['John 3:999', 'John 3:16-99']);
+      expect(note.body.body).toBe(body);
+      const chapter = (reference) => agent.get('/api/notes/scripture').query({ reference }).expect(200);
+      expect((await chapter('John 3')).body['16']).toBe(1);
+      expect((await chapter('John 4')).body).toEqual({ 1: 1, 2: 1, 3: 1 });
+      expect((await chapter('Romans 5')).body).toEqual({ 8: 1 });
+      expect((await chapter('Isaiah 53')).body).toEqual({});
+      expect((await chapter('Matthew 5')).body).toEqual({});
+      const tagged = await agent.post('/api/notes').send({ body: '[[John 3:16]]' }).expect(201);
+      expect((await chapter('John 3')).body['16']).toBe(2);
+      await agent.put('/api/notes/' + note.body.id).send({ body: '[[Eph 2:4-5]]' }).expect(200);
+      expect((await chapter('Romans 5')).body).toEqual({});
+      expect((await chapter('Ephesians 2')).body).toEqual({ 4: 1, 5: 1 });
+      expect((await chapter('John 3')).body['16']).toBe(2);
+      await agent.delete('/api/notes/' + tagged.body.id).expect(204);
+      expect((await chapter('John 3')).body['16']).toBe(1);
+    });
+
     it('tracks private verse associations across note types, ranges, updates and deletes', async () => {
       agent = createAuthAgent(app);
       await bootstrapTestAdmin(agent);
@@ -64,11 +91,18 @@ describe('Notes routes', () => {
       const entry = () => agent.get('/api/personal-modules/commentary-entry').query({ reference: 'John 3:16' });
       await entry().expect(204);
 
+      const markdown = 'Imported commentary [[Rom 5:8]]\n\n```\n## Matthew 5:3\n[[Matthew 5:4]]\n```';
       await agent.post('/api/personal-modules/import')
-        .attach('file', Buffer.from('## John 3:16\n\nImported commentary'), 'commentary.md')
+        .attach('file', Buffer.from('## John 3:16\n\n' + markdown), 'commentary.md')
         .expect(200, { imported: 1 });
 
-      expect((await entry().expect(200)).body).toMatchObject({ bodyMd: 'Imported commentary', tags: ['personal-commentary'] });
+      expect((await entry().expect(200)).body).toMatchObject({ bodyMd: markdown, tags: ['personal-commentary'] });
+      const tagged = await agent.get('/api/notes/scripture').query({ reference: 'Romans 5' }).expect(200);
+      expect(tagged.body).toEqual({ 8: 1 });
+      const code = await agent.get('/api/notes/scripture').query({ reference: 'Matthew 5' }).expect(200);
+      expect(code.body).toEqual({});
+      const exported = await agent.get('/api/personal-modules/export').expect(200);
+      expect(exported.text).toContain(markdown);
       const response = await agent.get('/api/notes/scripture').query({ reference: 'John 3' }).expect(200);
       expect(response.body).toEqual({ 16: 2 });
     });

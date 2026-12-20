@@ -12,6 +12,11 @@ export function getNoteVersion() {
   return noteVersion;
 }
 
+export function subscribeToScriptureWarnings(listener) {
+  noteChange.addEventListener('scripture-warning', listener);
+  return () => noteChange.removeEventListener('scripture-warning', listener);
+}
+
 async function request(path, options = {}) {
   const isFormData = options.body instanceof FormData;
   const res = await fetch(`${BASE}${path}`, {
@@ -32,6 +37,9 @@ async function writeNote(path, options) {
   const result = await request(path, options);
   noteVersion += 1;
   noteChange.dispatchEvent(new Event('change'));
+  if (result?.invalidScriptureTags?.length) {
+    noteChange.dispatchEvent(new CustomEvent('scripture-warning', { detail: result.invalidScriptureTags }));
+  }
   return result;
 }
 

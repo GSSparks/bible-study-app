@@ -2,25 +2,18 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api/client.js';
 import { versePreviewText } from '../utils/versePreviewText.mjs';
+import { scriptureReaderReference } from '../utils/scriptureReference.js';
 
-// Convert OSIS dot-format ("Isa.56.10-Isa.56.11") to reader format ("Isa 56:10").
-// Takes only the start of a range, since the reader navigates to a single point.
-function osisToRef(str) {
-  const start = str.split('-')[0];
-  if (!start.includes('.')) return start;
-  const parts = start.split('.');
-  if (parts.length === 2) return `${parts[0]} ${parts[1]}`;
-  return `${parts[0]} ${parts[1]}:${parts[2]}`;
-}
-
-export default function VerseHoverCard({ refStr, rect, bibleModule, onNavigate, onMouseEnter, onMouseLeave }) {
+export default function VerseHoverCard({ refStr, label = refStr, rect, bibleModule, onNavigate, onClose, onMouseEnter, onMouseLeave }) {
   const [verses, setVerses] = useState(null);
 
   useEffect(() => {
+    let current = true;
     setVerses(null);
     api.getPassage(bibleModule, refStr)
-      .then((res) => setVerses(res.verses || []))
-      .catch(() => setVerses([]));
+      .then((res) => { if (current) setVerses(res.verses || []); })
+      .catch(() => { if (current) setVerses([]); });
+    return () => { current = false; };
   }, [refStr, bibleModule]);
 
   const spaceBelow = window.innerHeight - rect.bottom;
@@ -31,7 +24,10 @@ export default function VerseHoverCard({ refStr, rect, bibleModule, onNavigate, 
     position: 'fixed',
     left,
     zIndex: 9999,
-    ...(above
+    maxWidth: 'calc(100vw - 16px)',
+    ...(onClose
+      ? { top: Math.max(8, Math.min(rect.bottom + 8, window.innerHeight * 0.42)) }
+      : above
       ? { top: Math.max(8, rect.top - 8), transform: 'translateY(-100%)' }
       : { top: rect.bottom + 8 }),
   };
@@ -43,16 +39,19 @@ export default function VerseHoverCard({ refStr, rect, bibleModule, onNavigate, 
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
-      <p className="mb-1.5 font-mono text-xs text-brass">{refStr}</p>
+      <div className="mb-1.5 flex items-start justify-between gap-2">
+        <p className="font-mono text-xs text-brass">{label}</p>
+        {onClose && <button type="button" onClick={onClose} aria-label="Close Scripture preview" className="text-xs text-muted">✕</button>}
+      </div>
       {verses === null ? (
         <p className="text-xs text-muted">Loading…</p>
       ) : verses.length === 0 ? (
         <p className="text-xs text-muted">Verse not found.</p>
       ) : (
         <>
-          <p className="break-words text-sm leading-relaxed text-parchment/90">
-            {verses.slice(0, 2).map((v) => versePreviewText(v.content)).join(' ')}
-            {verses.length > 2 && <span className="text-muted"> …</span>}
+          <p className="max-h-[32vh] overflow-y-auto break-words text-sm leading-relaxed text-parchment/90">
+            {(onClose ? verses : verses.slice(0, 2)).map((v) => versePreviewText(v.content)).join(' ')}
+            {!onClose && verses.length > 2 && <span className="text-muted"> …</span>}
           </p>
           {verses.length > 2 && (
             <p className="mt-1 text-xs text-muted">{verses.length} verses</p>
@@ -62,7 +61,7 @@ export default function VerseHoverCard({ refStr, rect, bibleModule, onNavigate, 
       {onNavigate && (
         <div className="mt-2.5 border-t border-rule/50 pt-2">
           <button
-            onClick={() => onNavigate(osisToRef(refStr))}
+            onClick={() => onNavigate(scriptureReaderReference(refStr))}
             className="text-xs text-muted hover:text-brass"
           >
             Open in Cell →
