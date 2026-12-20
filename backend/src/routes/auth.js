@@ -145,6 +145,7 @@ authRouter.get('/me/export', requireLogin, async (req, res, next) => {
     res.json({
       exportedAt: new Date().toISOString(),
       username: req.user.username,
+      bio: req.user.bio,
       notes,
       highlights,
       bookmarks,

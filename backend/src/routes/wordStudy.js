@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { getAiProfileBio } from '../services/aiProfileContext.js';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { buildWordStudyContext, askWordStudy } from '../services/contextBuilder.js';
 import { isModuleAvailable } from '../services/moduleVisibilityService.js';
@@ -50,10 +51,12 @@ wordStudyRouter.post('/ask', aiLimiter, async (req, res, next) => {
     if (!context) {
       return res.status(400).json({ error: 'context is required' });
     }
+
     if (context.module && req.user.role !== 'admin' && !(await isModuleAvailable(context.module))) {
       return res.status(404).json({ error: 'Study module is unavailable.' });
     }
-    const result = await askWordStudy({ context });
+    const result = await askWordStudy({ context, profileBio: getAiProfileBio(req.user) });
+
     res.json(result);
   } catch (err) {
     next(err);

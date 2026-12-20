@@ -3,6 +3,7 @@ import path from 'node:path';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import multer from 'multer';
+import { getAiProfileBio } from '../services/aiProfileContext.js';
 import { requireLogin, requireAiEnabled } from '../middleware/auth.js';
 import { uploadPostMedia, mimeToType, UPLOADS_PATH } from '../middleware/upload.js';
 import {
@@ -435,7 +436,7 @@ studiesRouter.post('/:id/lessons/bulk', async (req, res, next) => {
 studiesRouter.post('/:id/generate-lessons', requireAiEnabled, async (req, res, next) => {
   try {
     const { topic, weekCount, module, outline } = req.body;
-    res.json(await generateLessonDrafts(req.params.id, req.user.id, { topic, weekCount, module, outline }));
+    res.json(await generateLessonDrafts(req.params.id, req.user.id, { topic, weekCount, module, outline, profileBio: getAiProfileBio(req.user) }));
   } catch (err) {
     next(err);
   }

@@ -1,3 +1,5 @@
+
+import { sendPersonalizedAiRequest, withAiProfile } from './aiProfileContext.js';
 import { getAiProvider } from './ai/index.js';
 import { prisma } from '../db/prisma.js';
 import { filterAvailableModules } from './moduleVisibilityService.js';
@@ -48,22 +50,24 @@ const GET_PASSAGE_TOOL = {
  * than hanging or crashing. Should essentially never trigger in
  * practice; a well-behaved model settles in 1-2 rounds.
  */
-async function runWithPassageTool({ module, system, initialMessages }) {
+
+async function runWithPassageTool({ module, system, initialMessages, profileBio }) {
   const provider = await getAiProvider();
-  const messages = [...initialMessages];
   const MAX_ITERATIONS = 5;
 
   // Cache the system prompt — it's the largest stable input per request
   // and is repeated verbatim on every tool-result round-trip.
   const systemBlocks = [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }];
+  const prompt = withAiProfile({ system: systemBlocks, messages: initialMessages }, profileBio);
+  const messages = [...prompt.messages];
 
   for (let i = 0; i < MAX_ITERATIONS; i++) {
-    const response = await provider.complete({
+    const response = await sendPersonalizedAiRequest((request) => provider.complete(request), {
       max_tokens: 4096,
-      system: systemBlocks,
+      system: prompt.system,
       messages,
       tools: [GET_PASSAGE_TOOL],
-    });
+    }, profileBio);
 
     if (response.stop_reason !== 'tool_use') {
       return response.content
@@ -351,7 +355,8 @@ function wordStudyContextToPrompt(context) {
  * revisiting if follow-up questions on a word study turn out to matter
  * in practice.
  */
-export async function askWordStudy({ context }) {
+export async function askWordStudy({ context, profileBio }) {
+
   const system = [
     'RESPONSE RULES (follow these exactly):',
     '1. Begin your response directly with the study content — no preamble,',
@@ -384,6 +389,7 @@ export async function askWordStudy({ context }) {
   ].join('\n');
 
   const reply = await runWithPassageTool({
+    profileBio,
     module: context.module,
     system,
     initialMessages: [
@@ -466,7 +472,9 @@ function phraseStudyContextToPrompt(context) {
  * epistemic weight, and the reply should reflect that distinction
  * rather than treating every occurrence list the same way.
  */
-export async function askPhraseStudy({ context }) {
+
+export async function askPhraseStudy({ context, profileBio }) {
+
   const matchExplanation =
     context.matchType === 'strongsSequence'
       ? "This list was built by matching the same sequence of original-language (Greek/Hebrew) Strong's-tagged words, not exact English wording — so it may include verses phrased differently in this translation than the phrase as given, as long as the underlying words and order match."
@@ -504,6 +512,7 @@ export async function askPhraseStudy({ context }) {
   ].join('\n');
 
   const reply = await runWithPassageTool({
+    profileBio,
     module: context.module,
     system,
     initialMessages: [
@@ -572,7 +581,8 @@ function contextToPrompt(context) {
   return lines.join('\n');
 }
 
-export async function askStudyAssistant({ context, messages }) {
+export async function askStudyAssistant({ context, messages, profileBio }) {
+
   const system = [
     'RESPONSE RULES (follow these exactly):',
     '1. Begin your response directly with the answer — no preamble, no',
@@ -608,6 +618,7 @@ export async function askStudyAssistant({ context, messages }) {
   const primaryModule = context.passages.find((p) => p.kind === 'bible')?.module || context.passages[0]?.module;
 
   const reply = await runWithPassageTool({
+    profileBio,
     module: primaryModule,
     system,
     initialMessages: messages,

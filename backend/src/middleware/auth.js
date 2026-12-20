@@ -1,3 +1,4 @@
+import { canUseAi } from '../services/aiProfileContext.js';
 import { prisma } from '../db/prisma.js';
 import { isBootstrapNeeded } from '../services/authService.js';
 
@@ -39,7 +40,7 @@ export function requireLogin(req, res, next) {
 }
 
 export function requireAiEnabled(req, res, next) {
-  if (req.user && (!req.user.aiEnabled || req.user.aiOptOut)) {
+  if (req.user && !canUseAi(req.user)) {
     return res.status(403).json({ error: 'AI features are not enabled for your account.' });
   }
   next();

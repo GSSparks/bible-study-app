@@ -4,6 +4,8 @@ import { isMdModuleCode, mdDirName, getMdDictionaryKeys, getMdDictionaryEntry } 
 import { filterAvailableModules } from '../services/moduleVisibilityService.js';
 import { getCachedSummary, generateAndCache, generateWordStudyEntry, updateEntry, listAllCached } from '../services/factbookSummaryService.js';
 import { buildWordStudyContext, buildPhraseStudyContext } from '../services/contextBuilder.js';
+import { canUseAi } from '../services/aiProfileContext.js';
+import { requireLogin, requireAdmin } from '../middleware/auth.js';
 import { requireLogin, requireAdmin, requireAiEnabled } from '../middleware/auth.js';
 import { prisma } from '../db/prisma.js';
 
@@ -15,6 +17,12 @@ async function getCodexDefaultModule() {
 }
 
 export const codexRouter = Router();
+
+function rejectDisabledAiAccount(req, res) {
+  if (!req.user || canUseAi(req.user)) return false;
+  res.status(403).json({ error: 'AI features are not enabled for your account.' });
+  return true;
+}
 
 const UA = 'Scriptorium/1.0 (self-hosted Bible study app; contact via GitHub)';
 
@@ -31,9 +39,7 @@ codexRouter.get('/summary', async (req, res, next) => {
     const cached = await getCachedSummary(normalized);
     if (cached) return res.json({ ...cached, cached: true });
 
-    if (req.user && (!req.user.aiEnabled || req.user.aiOptOut)) {
-      return res.status(403).json({ error: 'AI features are disabled for this account.' });
-    }
+    if (rejectDisabledAiAccount(req, res)) return;
 
     // Gather context for generation — wiki fetch runs in parallel with dict key search
     let swordModules = swordService.listInstalledModules('DICT');
@@ -177,6 +183,8 @@ codexRouter.post('/word-study', requireLogin, requireAiEnabled, async (req, res,
         return res.json({ ...existing, summaryHtml: null, cached: true });
       }
     }
+
+    if (rejectDisabledAiAccount(req, res)) return;
 
     const module = await getCodexDefaultModule();
 
