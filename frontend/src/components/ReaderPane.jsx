@@ -907,14 +907,10 @@ export default function ReaderPane({
                         {renderNoteIndicator(v, verseKey)}
                         {tokens.map((tok, ti) =>
                           tok.type === 'text' ? (
-                            <span key={ti} data-scripture-text className="font-display text-sm text-pageText">{tok.text}</span>
+                            <span key={ti} data-scripture-text className="reading-text font-display text-sm text-pageText">{tok.text}</span>
                           ) : (
                             <span key={ti} className="inline-flex flex-col items-center gap-0.5 text-center">
-                              <span data-scripture-text data-strong={tok.strong} className="font-display text-sm leading-snug text-pageText">{tok.word}</span>
-                            <span key={ti} className="reading-text font-display text-sm text-pageText">{tok.text}</span>
-                          ) : (
-                            <span key={ti} className="inline-flex flex-col items-center gap-0.5 text-center">
-                              <span className="reading-text font-display text-sm leading-snug text-pageText">{tok.word}</span>
+                              <span data-scripture-text data-strong={tok.strong} className="reading-text font-display text-sm leading-snug text-pageText">{tok.word}</span>
                               <button
                                 className="font-mono text-micro leading-none text-verdigris hover:text-brass"
                                 onClick={(e) => { e.stopPropagation(); onStrongsClick?.(tok.strong, e, tok.morph, tok.word, module); }}
