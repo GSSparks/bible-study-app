@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { buildPassageContext, askStudyAssistant } from '../services/contextBuilder.js';
+import { filterAvailableModules } from '../services/moduleVisibilityService.js';
 import { prisma } from '../db/prisma.js';
 import { requireLogin, requireAiEnabled } from '../middleware/auth.js';
 
@@ -41,6 +42,7 @@ contextRouter.post('/build', async (req, res, next) => {
       // another user's notes. Passing userId through regardless, so
       // that fix has what it needs once it's made.
       userId: req.user.id,
+      isAdmin: req.user.role === 'admin',
       includeAllCommentaries: Boolean(includeAllCommentaries),
       includeWordStudies: Boolean(includeWordStudies),
       documentIds: Array.isArray(documentIds) ? documentIds : [],
@@ -56,15 +58,10 @@ contextRouter.post('/build', async (req, res, next) => {
 contextRouter.post('/ask', aiLimiter, async (req, res, next) => {
   try {
     const { context, messages, sessionId, title, kind } = req.body;
-    if (!context || !Array.isArray(messages)) {
+    if (!Array.isArray(context?.passages) || !Array.isArray(messages)
+        || messages.some((message) => !['user', 'assistant'].includes(message?.role) || typeof message.content !== 'string')) {
       return res.status(400).json({ error: 'context and messages[] are required' });
     }
-
-    const { reply } = await askStudyAssistant({ context, messages });
-
-    const updatedMessages = [...messages, { role: 'assistant', content: reply }];
-    const firstPassage = context.passages[0];
-    const sessionKind = kind === 'guide' ? 'guide' : 'conversation';
 
     // IMPORTANT: updating an existing session needs an ownership check,
     // same IDOR concern as notes.js's single-item routes — without it,
@@ -72,7 +69,6 @@ contextRouter.post('/ask', aiLimiter, async (req, res, next) => {
     // conversation just by supplying their sessionId. 404 (not 403) so
     // a user probing ids can't tell the difference between "doesn't
     // exist" and "exists but isn't yours".
-    let session;
     if (sessionId) {
       const existing = await prisma.studySession.findUnique({ where: { id: sessionId } });
       if (!existing || existing.userId !== req.user.id) {
@@ -80,6 +76,19 @@ contextRouter.post('/ask', aiLimiter, async (req, res, next) => {
         err.status = 404;
         throw err;
       }
+    }
+    if (req.user.role !== 'admin') {
+      const modules = context.passages.map(({ module }) => ({ name: module }));
+      if ((await filterAvailableModules(modules)).length !== modules.length) {
+        return res.status(404).json({ error: 'A study module is unavailable.' });
+      }
+    }
+    const { reply } = await askStudyAssistant({ context, messages });
+    const updatedMessages = [...messages, { role: 'assistant', content: reply }];
+    const firstPassage = context.passages[0];
+    const sessionKind = kind === 'guide' ? 'guide' : 'conversation';
+    let session;
+    if (sessionId) {
       session = await prisma.studySession.update({
         where: { id: sessionId },
         data: { messages: updatedMessages, contextSnapshot: context },

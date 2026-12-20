@@ -30,6 +30,7 @@
     "marked": "^18.0.9",
     "multer": "^2.0.0",
     "node-sword-interface": "^1.0.124",
+    "openai": "^6.49.0",
     "mammoth": "^1.8.0",
     "pdf-parse": "^1.1.1",
     "@hebcal/core": "^5.0.0",

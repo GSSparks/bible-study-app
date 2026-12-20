@@ -2,21 +2,13 @@ import { Router } from 'express';
 import path from 'node:path';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import Anthropic from '@anthropic-ai/sdk';
-import { requireLogin } from '../middleware/auth.js';
+import { completeAi } from '../services/ai/index.js';
+import { requireLogin, requireAiEnabled } from '../middleware/auth.js';
 import { uploadAvatar, uploadBanner, uploadLessonVideo, UPLOADS_PATH } from '../middleware/upload.js';
 import { prisma } from '../db/prisma.js';
-import { config } from '../config.js';
 
 async function generateBannerSvg(name, description) {
-  if (!config.anthropicApiKey) {
-    const err = new Error('AI banner generation requires an Anthropic API key.');
-    err.status = 503;
-    throw err;
-  }
-  const anthropic = new Anthropic({ apiKey: config.anthropicApiKey });
-  const msg = await anthropic.messages.create({
-    model: config.anthropicModel,
+  const msg = await completeAi({
     max_tokens: 2048,
     messages: [{
       role: 'user',
@@ -38,7 +30,6 @@ Output: only the SVG element, no explanation, no markdown.`,
   const stripped = raw.replace(/^```[a-zA-Z]*\s*/m, '').replace(/\s*```\s*$/m, '');
   const match = stripped.match(/<svg[\s\S]*<\/svg>/i);
   if (!match) {
-    console.error('[banner-ai] Unexpected response (first 500 chars):', raw.slice(0, 500));
     const err = new Error('AI returned an incomplete SVG — try again.');
     err.status = 500;
     throw err;
@@ -78,7 +69,7 @@ uploadsRouter.delete('/banner/user', async (req, res, next) => {
   }
 });
 
-uploadsRouter.post('/banner/ai/scriptorium/:id', async (req, res, next) => {
+uploadsRouter.post('/banner/ai/scriptorium/:id', requireAiEnabled, async (req, res, next) => {
   try {
     const scriptorium = await prisma.scriptorium.findFirst({
       where: { id: req.params.id, ownerId: req.user.id },
@@ -98,7 +89,7 @@ uploadsRouter.post('/banner/ai/scriptorium/:id', async (req, res, next) => {
   }
 });
 
-uploadsRouter.post('/banner/ai/study/:id', async (req, res, next) => {
+uploadsRouter.post('/banner/ai/study/:id', requireAiEnabled, async (req, res, next) => {
   try {
     const study = await prisma.study.findFirst({
       where: { id: req.params.id, creatorId: req.user.id },

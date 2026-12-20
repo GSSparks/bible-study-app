@@ -4,7 +4,7 @@ import { isMdModuleCode, mdDirName, getMdDictionaryKeys, getMdDictionaryEntry } 
 import { filterAvailableModules } from '../services/moduleVisibilityService.js';
 import { getCachedSummary, generateAndCache, generateWordStudyEntry, updateEntry, listAllCached } from '../services/factbookSummaryService.js';
 import { buildWordStudyContext, buildPhraseStudyContext } from '../services/contextBuilder.js';
-import { requireLogin, requireAdmin } from '../middleware/auth.js';
+import { requireLogin, requireAdmin, requireAiEnabled } from '../middleware/auth.js';
 import { prisma } from '../db/prisma.js';
 
 const CODEX_DEFAULT_MODULE_KEY = 'codex_default_module';
@@ -30,6 +30,10 @@ codexRouter.get('/summary', async (req, res, next) => {
     // Fast path: return cached entry
     const cached = await getCachedSummary(normalized);
     if (cached) return res.json({ ...cached, cached: true });
+
+    if (req.user && (!req.user.aiEnabled || req.user.aiOptOut)) {
+      return res.status(403).json({ error: 'AI features are disabled for this account.' });
+    }
 
     // Gather context for generation — wiki fetch runs in parallel with dict key search
     let swordModules = swordService.listInstalledModules('DICT');
@@ -104,9 +108,6 @@ codexRouter.get('/summary', async (req, res, next) => {
 
     res.json({ ...result, cached: false });
   } catch (err) {
-    if (err.message === 'AI not configured') {
-      return res.status(503).json({ error: 'AI not configured — set ANTHROPIC_API_KEY to enable summaries' });
-    }
     next(err);
   }
 });
@@ -160,7 +161,7 @@ codexRouter.post('/settings', requireAdmin, async (req, res, next) => {
 // Scans the canonical module for all occurrences of a phrase or Strong's key,
 // then generates (or returns a cached) occurrence-driven Codex entry.
 // { query, studyType: 'english'|'original', strongsSequence?: string[], force?: bool }
-codexRouter.post('/word-study', requireLogin, async (req, res, next) => {
+codexRouter.post('/word-study', requireLogin, requireAiEnabled, async (req, res, next) => {
   try {
     const { query, studyType, strongsSequence, force } = req.body;
     if (!query || !studyType) {
@@ -241,9 +242,6 @@ codexRouter.post('/word-study', requireLogin, async (req, res, next) => {
 
     res.json({ ...result, cached: false });
   } catch (err) {
-    if (err.message === 'AI not configured') {
-      return res.status(503).json({ error: 'AI not configured — set ANTHROPIC_API_KEY to enable summaries' });
-    }
     next(err);
   }
 });
