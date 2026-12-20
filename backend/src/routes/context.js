@@ -84,7 +84,7 @@ contextRouter.post('/ask', aiLimiter, async (req, res, next) => {
         return res.status(404).json({ error: 'A study module is unavailable.' });
       }
     }
-    const { reply } = await askStudyAssistant({ context, messages });
+    const { reply } = await askStudyAssistant({ context, messages, profileBio: getAiProfileBio(req.user) });
     const updatedMessages = [...messages, { role: 'assistant', content: reply }];
     const firstPassage = context.passages[0];
     const sessionKind = kind === 'guide' ? 'guide' : 'conversation';
