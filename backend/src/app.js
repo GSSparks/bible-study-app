@@ -182,7 +182,14 @@ export function createApp() {
 
   // User-uploaded files — served before the SPA static files so the
   // /uploads path doesn't get swallowed by the catch-all.
-  app.use('/uploads', express.static(UPLOADS_PATH));
+  app.use('/uploads', express.static(UPLOADS_PATH, {
+    setHeaders(res, filePath) {
+      // Generated SVG banners are public images. Sandbox direct navigation too.
+      if (filePath.toLowerCase().endsWith('.svg')) {
+        res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'");
+      }
+    },
+  }));
 
   app.use('/api/calendar', calendarRouter);
 

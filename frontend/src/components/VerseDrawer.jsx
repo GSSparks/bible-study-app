@@ -1,14 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X, ChevronLeft, ArrowUpRight } from 'lucide-react';
 import { api } from '../api/client.js';
-
-function osisToRef(str) {
-  const start = str.split('-')[0];
-  if (!start.includes('.')) return start;
-  const parts = start.split('.');
-  if (parts.length === 2) return `${parts[0]} ${parts[1]}`;
-  return `${parts[0]} ${parts[1]}:${parts[2]}`;
-}
+import { scriptureReaderReference } from '../utils/scriptureReference.js';
 
 /** Bottom-docked drawer showing Bible verse text, identical in structure
  * to StrongsDrawer. Clicking a cross-reference or verse-ref inside the
@@ -118,7 +111,7 @@ export default function VerseDrawer({ osisRef, module, onClose, onOpenInTab }) {
               </p>
               {onOpenInTab && (
                 <button
-                  onClick={() => onOpenInTab(module, osisToRef(ref))}
+                  onClick={() => onOpenInTab(module, scriptureReaderReference(ref))}
                   className="flex items-center gap-1 text-xs text-verdigris transition-colors hover:text-brass"
                 >
                   <ArrowUpRight size={11} />

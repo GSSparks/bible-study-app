@@ -202,13 +202,13 @@ export async function verifyLogin({ username, password }) {
   }
 
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-  return { id: user.id, username: user.username, role: user.role };
+  return { id: user.id, username: user.username, role: user.role, readingTextSize: user.readingTextSize };
 }
 
 const MAX_DISPLAY_NAME_LENGTH = 50;
 const MAX_BIO_LENGTH = 300;
 
-export async function updateProfile({ userId, displayName, bio, aiOptOut }) {
+export async function updateProfile({ userId, displayName, bio, aiOptOut, readingTextSize }) {
   const data = {};
   if (displayName !== undefined) {
     const trimmed = displayName?.trim() || null;
@@ -231,10 +231,18 @@ export async function updateProfile({ userId, displayName, bio, aiOptOut }) {
   if (aiOptOut !== undefined) {
     data.aiOptOut = Boolean(aiOptOut);
   }
+  if (readingTextSize !== undefined) {
+    if (!Number.isInteger(readingTextSize) || readingTextSize < 80 || readingTextSize > 150 || readingTextSize % 5 !== 0) {
+      const err = new Error('Reading text size must be 80–150 in steps of 5.');
+      err.status = 400;
+      throw err;
+    }
+    data.readingTextSize = readingTextSize;
+  }
   return prisma.user.update({
     where: { id: userId },
     data,
-    select: { id: true, username: true, role: true, displayName: true, bio: true, aiOptOut: true },
+    select: { id: true, username: true, role: true, displayName: true, bio: true, aiOptOut: true, readingTextSize: true },
   });
 }
 

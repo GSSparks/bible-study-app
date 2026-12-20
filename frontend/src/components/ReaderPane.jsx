@@ -10,6 +10,7 @@ import VerseCommentaryEditor from './VerseCommentaryEditor.jsx';
 import VerseNotesPopup from './VerseNotesPopup.jsx';
 import ShareFindingModal from './ShareFindingModal.jsx';
 import ScriptureSelectionToolbar from './ScriptureSelectionToolbar.jsx';
+import { verseAtFocusLine } from '../utils/verseFocus.js';
 
 const BOOK_BY_OSIS = Object.fromEntries(BIBLE_BOOKS.map((b) => [b.osis, b]));
 
@@ -472,28 +473,26 @@ export default function ReaderPane({
 
   // ── scroll tracker ───────────────────────────────────────────────────────
 
+  const scrollNavigateRef = useRef(null);
+  useLayoutEffect(() => {
+    scrollNavigateRef.current = onScrollNavigate || onNavigate;
+  }, [onScrollNavigate, onNavigate]);
+
   useEffect(() => {
     if (!focusMode) return;
-    const emit = onScrollNavigate || onNavigate;
-    if (!emit) return;
+    const container = actualScrollRef.current;
+    if (!container) return;
     let raf = null;
     let endTimer = null;
 
     function evaluate() {
-      if (programmaticActive.current) return;
+      const emit = scrollNavigateRef.current;
+      if (!emit || programmaticActive.current) return;
       // User is manually scrolling — cancel any deferred programmatic scroll
       pendingScroll.current = false;
-      const container = actualScrollRef.current;
-      if (!container) return;
-      const containerTop = container.getBoundingClientRect().top;
-      const threshold = container.clientHeight * 0.35;
-      let bestKey = null, bestY = -Infinity, fallbackKey = null, fallbackY = Infinity;
-      for (const [key, el] of verseRefs.current) {
-        const relTop = el.getBoundingClientRect().top - containerTop;
-        if (relTop <= threshold && relTop > bestY) { bestY = relTop; bestKey = key; }
-        if (relTop > threshold && relTop < fallbackY) { fallbackY = relTop; fallbackKey = key; }
-      }
-      const verseKey = bestKey || fallbackKey;
+      const focusLine = container.getBoundingClientRect().top + container.clientHeight * 0.35;
+      const elements = scrollContainerRef.current.querySelectorAll('[data-versekey]');
+      const verseKey = verseAtFocusLine(elements, focusLine);
       if (!verseKey || verseKey === lastEmittedKey.current) return;
       lastEmittedKey.current = verseKey;
       const parts = verseKey.split('-');
@@ -516,18 +515,13 @@ export default function ReaderPane({
       endTimer = setTimeout(evaluate, 100);
     }
 
-    const timer = setTimeout(() => {
-      const c = actualScrollRef.current;
-      if (c) c.addEventListener('scroll', onScroll, { passive: true });
-    }, 50);
+    container.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      clearTimeout(timer);
       clearTimeout(endTimer);
-      const c = actualScrollRef.current;
-      if (c) c.removeEventListener('scroll', onScroll);
+      container.removeEventListener('scroll', onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [focusMode, onNavigate, onScrollNavigate, secondary]);
+  }, [focusMode, secondary]);
 
   // ── scroll position compensation after prepend / trim ───────────────────
   // Runs synchronously after commit so the correction is invisible to the user.
@@ -857,6 +851,7 @@ export default function ReaderPane({
         <div
           ref={selectionContentRef}
           className="max-w-2xl font-display text-base leading-relaxed text-pageText verse-content"
+          className="max-w-2xl font-display text-base leading-relaxed reading-text text-pageText verse-content"
           onClick={handleClick}
           onPointerDown={(event) => { selectionPointer.current = event.pointerType; }}
           onContextMenu={handleContextMenu}
@@ -870,7 +865,7 @@ export default function ReaderPane({
                   <p className="mb-1 font-sans text-label uppercase tracking-widest text-pageMuted">
                     {bookInfo?.testament === 'NT' ? 'New Testament' : 'Old Testament'}
                   </p>
-                  <h1 className="font-display text-3xl text-pageText">{bookInfo?.name ?? seg.bookOsis}</h1>
+                  <h1 className="reading-text font-display text-3xl text-pageText">{bookInfo?.name ?? seg.bookOsis}</h1>
                   <div className="mx-auto mt-3 h-px w-16 bg-pageBorder" />
                 </div>
               )}
@@ -883,7 +878,7 @@ export default function ReaderPane({
                 </h2>
               )}
               {seg.sectionTitles.length > 0 && (
-                <h3 className="mb-2 mt-1 font-display text-lg italic text-pageAccent">
+                <h3 className="mb-2 mt-1 reading-text font-display text-lg italic text-pageAccent">
                   {seg.sectionTitles.join(' — ')}
                 </h3>
               )}
@@ -916,6 +911,10 @@ export default function ReaderPane({
                           ) : (
                             <span key={ti} className="inline-flex flex-col items-center gap-0.5 text-center">
                               <span data-scripture-text data-strong={tok.strong} className="font-display text-sm leading-snug text-pageText">{tok.word}</span>
+                            <span key={ti} className="reading-text font-display text-sm text-pageText">{tok.text}</span>
+                          ) : (
+                            <span key={ti} className="inline-flex flex-col items-center gap-0.5 text-center">
+                              <span className="reading-text font-display text-sm leading-snug text-pageText">{tok.word}</span>
                               <button
                                 className="font-mono text-micro leading-none text-verdigris hover:text-brass"
                                 onClick={(e) => { e.stopPropagation(); onStrongsClick?.(tok.strong, e, tok.morph, tok.word, module); }}
@@ -1025,6 +1024,8 @@ export default function ReaderPane({
 
       {isLoggedIn && verseNotes && (
         <VerseNotesPopup
+          bibleModule={module}
+          onNavigate={onNavigate}
           key={verseNotes.reference}
           {...verseNotes}
           noteVersion={noteVersion}
@@ -1041,6 +1042,8 @@ export default function ReaderPane({
         const { verseRef } = noteEditor;
         return (
           <VerseCommentaryEditor
+            bibleModule={module}
+            onNavigate={onNavigate}
             reference={verseRef}
             x={noteEditor.x}
             y={noteEditor.y}

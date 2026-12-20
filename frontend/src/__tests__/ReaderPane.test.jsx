@@ -9,7 +9,7 @@ describe('Scripture note indicators', () => {
       bibleBookShortTitle: 'John', chapter: 3, verseNr, content: 'Verse text',
     }));
     const notes = [
-      { id: 'first', reference: 'John 3:16', title: 'Quick note', body: 'Quick note body' },
+      { id: 'first', reference: 'John 3:16', title: null, body: 'Quick note body' },
       { id: 'second', reference: 'John 3:16', title: 'Passage note', body: 'Passage note body' },
     ];
     let counts = {};
@@ -38,6 +38,8 @@ describe('Scripture note indicators', () => {
       fireEvent.click(markers[0]);
       expect(await screen.findByText('Quick note body')).toBeVisible();
       expect(screen.getByText('Passage note body')).toBeVisible();
+      expect(screen.getByRole('heading', { name: 'Passage note' })).toBeVisible();
+      expect(screen.queryByRole('heading', { name: /untitled/i })).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
       counts = { 17: 1 };
