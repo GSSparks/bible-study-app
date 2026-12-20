@@ -53,7 +53,6 @@ const GET_PASSAGE_TOOL = {
 
 async function runWithPassageTool({ module, system, initialMessages, profileBio }) {
   const provider = await getAiProvider();
-  const messages = [...initialMessages];
   const MAX_ITERATIONS = 5;
 
   // Cache the system prompt — it's the largest stable input per request
@@ -64,8 +63,6 @@ async function runWithPassageTool({ module, system, initialMessages, profileBio 
 
   for (let i = 0; i < MAX_ITERATIONS; i++) {
     const response = await sendPersonalizedAiRequest((request) => provider.complete(request), {
-      model: config.anthropicModel,
-
       max_tokens: 4096,
       system: prompt.system,
       messages,
