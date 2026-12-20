@@ -318,7 +318,19 @@
    paragraph text instead of rendering as plain, undifferentiated text.
    Heading sizes form a condensed scale (h1 ≈ 1.05rem … h5 ≈ 0.8rem) so
    AI responses don't blow out the available panel height. */
+/* Reading surfaces use their existing base size at a scale of 1. */
 .markdown-body { font-family: theme('fontFamily.display'); }
+
+:is(.reading-text, .markdown-body) {
+  font-size: calc(var(--reading-text-base, 1rem) * var(--reading-text-scale, 1));
+}
+
+:is(.reading-text, .markdown-body).text-sm { --reading-text-base: 0.875rem; }
+:is(.reading-text, .markdown-body).text-fine { --reading-text-base: 0.9375rem; }
+:is(.reading-text, .markdown-body).text-lg { --reading-text-base: 1.125rem; }
+:is(.reading-text, .markdown-body).text-xl { --reading-text-base: 1.25rem; }
+:is(.reading-text, .markdown-body).text-2xl { --reading-text-base: 1.5rem; }
+:is(.reading-text, .markdown-body).text-3xl { --reading-text-base: 1.875rem; }
 .markdown-body :first-child { margin-top: 0; }
 .markdown-body :last-child { margin-bottom: 0; }
 .markdown-body h1,

@@ -550,7 +550,7 @@ export default function DocumentReader({ documentId, isLoggedIn, isAdmin, onAskA
 
           {doc.extractedText && (
             <div className="mx-auto max-w-3xl px-6 py-8">
-              <div className="font-display text-fine leading-relaxed text-pageText">
+              <div className="reading-text font-display text-fine leading-relaxed text-pageText">
                 {blocks.map((block) => {
                   const anchorId = anchorMap[block.id];
                   if (block.level === 1) {
@@ -564,7 +564,7 @@ export default function DocumentReader({ documentId, isLoggedIn, isAdmin, onAskA
                   if (block.level === 2) {
                     return (
                       <h3 key={block.id} id={anchorId}
-                        className="mt-7 mb-2 font-display text-base font-semibold text-pageAccent scroll-mt-4">
+                        className="mt-7 mb-2 reading-text font-display text-base font-semibold text-pageAccent scroll-mt-4">
                         <Highlighted text={block.text} query={searchQuery} />
                       </h3>
                     );

@@ -928,7 +928,7 @@ export default function TopicGuidePane({
             {/* Read mode */}
             {!editing && !summaryState?.loading && !summaryState?.error && summaryState?.html && (
               <div
-                className="markdown-body markdown-body-page max-w-2xl font-display text-base leading-relaxed text-pageText"
+                className="markdown-body markdown-body-page max-w-2xl reading-text font-display text-base leading-relaxed text-pageText"
                 dangerouslySetInnerHTML={{ __html: summaryState.html }}
                 onClick={handleContentClick}
               />
@@ -1145,7 +1145,7 @@ export default function TopicGuidePane({
                   </p>
                   <ol className="space-y-1 pl-1">
                     {group.defs.map((def, di) => (
-                      <li key={di} className="flex gap-2 font-display text-base leading-relaxed text-pageText">
+                      <li key={di} className="flex gap-2 reading-text font-display text-base leading-relaxed text-pageText">
                         <span className="mt-0.5 shrink-0 font-sans text-xs text-pageMuted">{di + 1}.</span>
                         <span>{def}</span>
                       </li>
@@ -1179,7 +1179,7 @@ export default function TopicGuidePane({
                 <div className="border-t border-pageBorder pt-4">
                   <p className="mb-1 font-sans text-micro uppercase tracking-widest text-pageMuted">Etymology</p>
                   <p
-                    className="font-display text-sm leading-relaxed text-pageText/80"
+                    className="reading-text font-display text-sm leading-relaxed text-pageText/80"
                     dangerouslySetInnerHTML={{ __html: merriamResult.etymology }}
                   />
                 </div>
@@ -1235,7 +1235,7 @@ export default function TopicGuidePane({
             {entryError && <p className="text-sm text-red-600">{entryError}</p>}
             {!loadingEntry && !entryError && entryHtml && (
               <div
-                className="markdown-body markdown-body-page max-w-2xl font-display text-base leading-relaxed text-pageText"
+                className="markdown-body markdown-body-page max-w-2xl reading-text font-display text-base leading-relaxed text-pageText"
                 dangerouslySetInnerHTML={{ __html: entryHtml }}
                 onClick={handleContentClick}
               />
@@ -1282,7 +1282,7 @@ export default function TopicGuidePane({
 
             {wikipediaResult.html && (
               <div
-                className="mb-5 max-w-2xl font-display text-base leading-relaxed text-pageText"
+                className="mb-5 max-w-2xl reading-text font-display text-base leading-relaxed text-pageText"
                 dangerouslySetInnerHTML={{ __html: wikipediaResult.html }}
               />
             )}
