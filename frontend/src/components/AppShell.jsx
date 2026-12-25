@@ -191,12 +191,12 @@ export default function AppShell({ auth }) {
   }
 
   function openBiblePanel(reference, module) {
-    setPendingBiblePanel({ reference, module: module || null, nonce: Date.now() });
+    setPendingBiblePanel({ reference, module: module || null, userId: auth.user?.id, nonce: Date.now() });
     setBiblePanelOpen(true);
   }
 
   function openInPassages(module, reference) {
-    setPendingBibleOpen({ module, reference, nonce: Date.now() });
+    setPendingBibleOpen({ module, reference, userId: auth.user?.id, nonce: Date.now() });
     navigate('cell');
   }
 
@@ -426,9 +426,10 @@ export default function AppShell({ auth }) {
             one level up, to the whole reading session. */}
         <div className={activeView === 'cell' ? 'h-full' : 'hidden'}>
           <CellView
+            visible={activeView === 'cell'}
             auth={auth}
             onNavigateToLibrary={() => navigate('library')}
-            pendingBibleOpen={pendingBibleOpen}
+            pendingBibleOpen={pendingBibleOpen?.userId === auth.user?.id ? pendingBibleOpen : null}
             onBibleOpenConsumed={() => setPendingBibleOpen(null)}
             defaultBibleModule={defaultBibleModule}
             defaultCommentaryModule={defaultCommentaryModule}
@@ -544,7 +545,7 @@ export default function AppShell({ auth }) {
         isLoggedIn={Boolean(auth.user)}
         open={biblePanelOpen}
         onClose={() => setBiblePanelOpen(false)}
-        pendingOpen={pendingBiblePanel}
+        pendingOpen={pendingBiblePanel?.userId === auth.user?.id ? pendingBiblePanel : null}
         onPendingConsumed={() => setPendingBiblePanel(null)}
         defaultBibleModule={defaultBibleModule}
         onReferenceChange={setCurrentBibleRef}

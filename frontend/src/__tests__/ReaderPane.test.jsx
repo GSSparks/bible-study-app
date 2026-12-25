@@ -81,6 +81,37 @@ describe('Scripture note indicators', () => {
 });
 
 describe('Bible reading layout', () => {
+  it('aligns a missing verse and publishes a touch fling before page suspension', async () => {
+    const verses = [27, 28, 30].map(verseNr => ({
+      bibleBookShortTitle: 'Rom', chapter: 8, verseNr, content: 'Verse ' + verseNr,
+    }));
+    vi.spyOn(api, 'getPassage').mockImplementation(async (_, ref) => ({ verses: ref === 'Rom 8' ? verses : [] }));
+    vi.spyOn(api, 'listCodexEntries').mockResolvedValue([]);
+    vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
+    const publish = vi.fn();
+    try {
+      const { container } = render(
+        <div style={{ overflowY: 'auto' }}>
+          <ReaderPane module="KJV" reference="Rom 8:29" focusMode noScroll onScrollNavigate={publish} />
+        </div>,
+      );
+      await screen.findByText(/Showing Rom 8:30/);
+      const port = container.firstChild;
+      Object.defineProperty(port, 'clientHeight', { value: 100 });
+      container.querySelectorAll('[data-versekey]').forEach((row, i) => {
+        row.getClientRects = () => [{ top: i * 60 - port.scrollTop, height: 20 }];
+      });
+      fireEvent.touchStart(port);
+      port.scrollTop = 40;
+      fireEvent.scroll(port);
+      fireEvent(window, new Event('pagehide'));
+      expect(publish).toHaveBeenCalledWith('Rom 8:28');
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+
   it('updates open readers without fetching again or replacing verse markup', async () => {
     const verses = [
       {

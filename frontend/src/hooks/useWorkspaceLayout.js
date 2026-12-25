@@ -1,4 +1,8 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { BIBLE_BOOKS } from '../utils/bibleBooks.js';
+
+const DEFAULT_REFERENCE = 'John 3:16';
+export const HISTORY_LIMIT = 100;
 
 let nextId = 1;
 function uid() { return `wp-${nextId++}`; }
@@ -20,50 +24,84 @@ function makeTab(module = '', title = '') {
   return { id: uid(), module, title, reference: null, parallels: [] };
 }
 
-function makePane(type = 'bible') {
+function makePane(type = 'bible', preferred) {
   const needsTabs = ['bible', 'commentary', 'dictionary', 'document'].includes(type);
   const tabs = needsTabs ? [makeTab()] : [];
+  if (type === 'bible') {
+    tabs[0].module = preferred?.name || '';
+    tabs[0].title = preferred?.description || tabs[0].module;
+    tabs[0].reference = DEFAULT_REFERENCE;
+  }
   return { id: uid(), type, tabs, activeTabId: tabs[0]?.id ?? null, flex: 1, minimized: false, savedFlex: null, reference: null };
 }
 
-function makeColumn(type = 'bible', flex = 1) {
-  return { id: uid(), flex, rows: [makePane(type)] };
+function makeColumn(type = 'bible', flex = 1, preferred) {
+  return { id: uid(), flex, rows: [makePane(type, preferred)] };
 }
 
-function defaultLayout() {
-  return [makeColumn('bible', 1), makeColumn('commentary', 0.65)];
+function defaultLayout(preferred) {
+  return [makeColumn('bible', 1, preferred), makeColumn('commentary', 0.65)];
 }
 
-function loadFromStorage() {
+// ReaderPane resolves missing verses against the actual edition.
+function position(value) {
+  const m = typeof value === 'string' && value.trim().match(/^(.+?) (\d+)(?::(\d+))?(?:[-–]\d+)?$/);
+  if (!m) return null;
+  const name = m[1].toLowerCase();
+  const book = BIBLE_BOOKS.find(b => b.osis.toLowerCase() === name || b.name.toLowerCase() === name);
+  if (!book || +m[2] < 1 || +m[2] > book.chapters || (m[3] && (+m[3] < 1 || +m[3] > 999))) return null;
+  return book.osis + ' ' + Number(m[2]) + (m[3] ? ':' + Number(m[3]) : '');
+}
+
+function loadFromStorage(key, modules, preferred) {
   try {
-    const raw = localStorage.getItem('workspace-layout-v1');
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) return null;
-    // Re-assign live IDs so uid counter stays consistent, and restore
-    // activeTabId from the saved activeTabIndex (tabs get new IDs on every load).
-    return parsed.map((col) => ({
-      ...col,
+    const saved = JSON.parse(localStorage.getItem(key));
+    // Legacy keys had no owner. Reuse pane geometry, never history or content.
+    const parsed = saved ? saved.columns : JSON.parse(localStorage.getItem('workspace-layout-v1'));
+    if (!Array.isArray(parsed) || !parsed.length || parsed.some(c => !c.rows.length)) return null;
+    const installed = new Map(modules?.map(m => [m.name, m]));
+    const columns = parsed.map((col) => ({
+      flex: col.flex,
       id: uid(),
-      rows: (col.rows || []).map((row) => {
-        const tabs = (row.tabs || []).map((tab) => ({
-          ...tab,
-          id: uid(),
-          reference: tab.reference ?? null,
-          parallels: (tab.parallels || []).map((p) => ({ ...p, id: uid() })),
-        }));
+      rows: col.rows.map((row) => {
+        const type = row.type === 'aichat' ? 'passageguide' : row.type;
+        if (!PANE_TYPES.some(p => p.value === type)) throw Error('Unknown pane');
+        if (!saved) return { ...makePane(type, preferred), flex: row.flex, minimized: row.minimized };
+        const tabs = row.tabs.map((tab) => {
+          if (typeof tab.module !== 'string' || typeof tab.title !== 'string') throw Error('Invalid tab');
+          if (row.type !== 'bible') return makeTab(tab.module, tab.title);
+          const mod = installed.get(tab.module) || preferred;
+          const current = modules ? makeTab(mod?.name, mod?.description || mod?.name) : makeTab(tab.module, tab.title);
+          current.reference = position(tab.reference);
+          current.parallels = (tab.parallels || [])
+            .filter(p => typeof p?.module === 'string' && typeof p.title === 'string' && (!modules || installed.has(p.module)))
+            .map(p => ({ id: uid(), module: p.module, title: p.title }));
+          return current;
+        });
         const idx = typeof row.activeTabIndex === 'number' ? row.activeTabIndex : 0;
         const activeTabId = tabs[idx]?.id ?? tabs[0]?.id ?? null;
-        const type = row.type === 'aichat' ? 'passageguide' : row.type;
         return { ...row, id: uid(), type, tabs, activeTabId, minimized: row.minimized ?? false, savedFlex: row.savedFlex ?? null, reference: row.reference ?? null };
       }),
     }));
+    const bibles = columns.flatMap(c => c.rows).filter(r => r.type === 'bible');
+    const active = bibles
+      .map(r => r.tabs.find(t => t.id === r.activeTabId)?.reference).filter(Boolean);
+    const focus = position(saved?.focus);
+    const reference = active.includes(focus) ? focus : active[0] || focus || DEFAULT_REFERENCE;
+    for (const row of bibles) {
+      for (const tab of row.tabs) tab.reference ??= reference;
+    }
+    const history = saved?.history;
+    const entries = history?.entries;
+    const valid = Array.isArray(entries) && entries.length <= HISTORY_LIMIT && Number.isInteger(history.index)
+      && entries[history.index] && entries.every(position);
+    return { columns, reference, history: valid ? history : null };
   } catch {
     return null;
   }
 }
 
-function saveToStorage(columns) {
+function saveToStorage(key, columns, focus, history) {
   try {
     const slim = columns.map((col) => ({
       flex: col.flex,
@@ -75,27 +113,54 @@ function saveToStorage(columns) {
         tabs: row.tabs.map(({ module, title, reference, parallels }) => ({
           module,
           title,
-          reference: reference ?? null,
+          reference: position(reference),
           parallels: (parallels || []).map(({ module: pm, title: pt }) => ({ module: pm, title: pt })),
         })),
         activeTabIndex: row.tabs.findIndex((t) => t.id === row.activeTabId),
         reference: row.reference ?? null,
       })),
     }));
-    localStorage.setItem('workspace-layout-v1', JSON.stringify(slim));
+    localStorage.setItem(key, JSON.stringify({ columns: slim, focus: position(focus), history }));
   } catch {}
 }
 
-export function useWorkspaceLayout() {
-  const [columns, setColumns] = useState(() => loadFromStorage() ?? defaultLayout());
+export function useWorkspaceLayout(key, modules, preferred, visible) {
+  const [initial] = useState(() => loadFromStorage(key, modules, preferred));
+  const [columns, update] = useState(() => initial?.columns || defaultLayout(preferred));
+  const [focusedReference, setFocusedReference] = useState(initial?.reference || DEFAULT_REFERENCE);
+  const [navHistory, setNavHistory] = useState(() => initial?.history || { entries: [focusedReference], index: 0 });
 
-  function update(fn) {
-    setColumns((prev) => {
-      const next = fn(prev);
-      saveToStorage(next);
-      return next;
-    });
+  // Only dirty sessions write. An idle browser tab must not replace another
+  // tab's latest position on pagehide or during StrictMode effect replay.
+  const previous = useRef({ columns, focusedReference, navHistory });
+  const pending = useRef(null);
+  function flush() {
+    pending.current?.();
+    pending.current = null;
   }
+
+  useLayoutEffect(() => {
+    function hide() { if (document.hidden) flush(); }
+    document.addEventListener('visibilitychange', hide);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const prev = previous.current;
+    if (prev.columns !== columns || prev.focusedReference !== focusedReference || prev.navHistory !== navHistory) {
+      previous.current = { columns, focusedReference, navHistory };
+      pending.current = () => saveToStorage(key, columns, focusedReference, navHistory);
+    }
+    if (!pending.current) return;
+    if (!visible || document.hidden) return flush();
+    const timer = setTimeout(flush, 200);
+    return () => clearTimeout(timer);
+  }, [key, columns, focusedReference, navHistory, visible]);
 
   function addColumn(type = 'commentary') {
     update((cols) => [...cols, makeColumn(type, 0.65)]);
@@ -117,7 +182,8 @@ export function useWorkspaceLayout() {
   }
 
   function splitPane(colId, rowId, type = 'crossrefs') {
-    const newPane = makePane(type);
+    const newPane = makePane(type, preferred);
+    if (type === 'bible') newPane.tabs[0].reference = focusedReference;
     update((cols) =>
       cols.map((col) => {
         if (col.id !== colId) return col;
@@ -424,6 +490,7 @@ export function useWorkspaceLayout() {
   }
 
   return {
+    focusedReference, setFocusedReference, navHistory, setNavHistory,
     columns,
     addColumn,
     removePane,

@@ -145,7 +145,7 @@ function PaneShell({ col, row, shared, layoutOps, primaryBiblePaneId, isDragging
 
   function handleBibleNavigate(ref) {
     if (activeTab) setBibleTabReference(col.id, row.id, activeTab.id, ref);
-    onNavigate(ref);
+    shared.commitFocus(ref);
   }
 
   const tabStripKind =
@@ -196,7 +196,11 @@ function PaneShell({ col, row, shared, layoutOps, primaryBiblePaneId, isDragging
                     </button>
                     {row.tabs.length > 1 && (
                       <button
-                        onClick={(e) => { e.stopPropagation(); removeTab(col.id, row.id, tab.id); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isActive) syncFocusedReference(row.tabs.find(t => t.id !== tab.id)?.reference || focusedReference);
+                          removeTab(col.id, row.id, tab.id);
+                        }}
                         className="px-1.5 py-1 hover:text-red-400"
                         title="Close tab"
                       >
@@ -211,7 +215,7 @@ function PaneShell({ col, row, shared, layoutOps, primaryBiblePaneId, isDragging
                 excludeModules={[]}
                 label="+"
                 title="Open a new tab at a different position"
-                onSelect={(module, title) => addTab(col.id, row.id, module, title)}
+                onSelect={(module, title) => addTab(col.id, row.id, module, title, paneRef)}
               />
             </div>
 
@@ -283,7 +287,7 @@ function PaneShell({ col, row, shared, layoutOps, primaryBiblePaneId, isDragging
                       interlinearMode={interlinearMode}
                       onInterlinearToggle={() => setInterlinearMode((m) => !m)}
                       onNavigate={handleBibleNavigate}
-                      onScrollNavigate={(ref) => {
+                      onScrollNavigate={!visible || shared.visible === false || row.minimized ? null : (ref) => {
                         if (activeTab) setBibleTabReference(col.id, row.id, activeTab.id, ref);
                         shared.onReaderScroll(ref);
                         syncFocusedReference(ref);
