@@ -2,12 +2,12 @@ import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, use
 import { createPortal } from 'react-dom';
 import { api } from '../api/client.js';
 import { BibleReadingLayoutContext, ReadingLineSpacingContext } from '../contexts/BibleReadingLayoutContext.js';
-import { hasVerseContent } from '../utils/readChapter.js';
-import { createChapterWindow } from '../utils/chapterWindow.js';
 import useScriptureNotes from '../hooks/useScriptureNotes.js';
 import { getAdjacentChapter, BIBLE_BOOKS } from '../utils/bibleBooks.js';
 import { parseVerseTokens, collectStrongsKeys } from '../utils/parseInterlinear.js';
 import { verseFocusIndex, verseFocusPoints } from '../utils/verseFocus.js';
+import { hasVerseContent } from '../utils/readChapter.js';
+import { createChapterWindow } from '../utils/chapterWindow.js';
 import { annotateCodexRefs } from '../utils/codexAnnotate.js';
 import { resolveScriptureSelection, verseKeyToRef } from '../utils/scriptureSelection.js';
 import VerseCommentaryEditor from './VerseCommentaryEditor.jsx';
