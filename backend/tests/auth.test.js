@@ -224,8 +224,16 @@ describe('Bible reading layout account preference', () => {
     const admin = createAuthAgent(app);
     const user = await bootstrapTestAdmin(admin);
     await createTestUser(admin, { username: 'reader' });
-    expect((await admin.get('/api/auth/me')).body.user).toMatchObject({ readingTextSize: 100, bibleReadingLayout: 'paragraph' });
+    expect((await admin.get('/api/auth/me')).body.user).toMatchObject({ readingTextSize: 100, readingLineSpacing: 'normal', bibleReadingLayout: 'paragraph' });
     await admin.patch('/api/auth/me').send({ readingTextSize: 135 }).expect(200);
+
+    for (const readingLineSpacing of ['compact', 'relaxed', 'spacious']) {
+      const result = await admin.patch('/api/auth/me').send({ readingLineSpacing }).expect(200);
+      expect(result.body.user).toMatchObject({ readingLineSpacing, readingTextSize: 135 });
+    }
+    for (const readingLineSpacing of [null, 1, 'wide', ['compact']]) {
+      await admin.patch('/api/auth/me').send({ readingLineSpacing }).expect(400);
+    }
 
     const saved = await admin.patch('/api/auth/me').send({ bibleReadingLayout: 'verse-by-verse' });
     expect(saved.status).toBe(200);
@@ -243,12 +251,14 @@ describe('Bible reading layout account preference', () => {
 
     const otherSession = createAuthAgent(app);
     const login = await loginAs(otherSession, 'admin', 'adminpass123');
-    expect(login.body.user).toMatchObject({ id: user.id, readingTextSize: 85, bibleReadingLayout: 'verse-by-verse' });
+    expect(login.body.user).toMatchObject({ id: user.id, readingLineSpacing: 'spacious', readingTextSize: 85, bibleReadingLayout: 'verse-by-verse' });
     expect((await otherSession.get('/api/auth/me')).body.user.bibleReadingLayout).toBe('verse-by-verse');
 
     const reader = createAuthAgent(app);
-    expect((await loginAs(reader, 'reader', 'userpass123')).body.user.bibleReadingLayout).toBe('paragraph');
+    expect((await loginAs(reader, 'reader', 'userpass123')).body.user)
+      .toMatchObject({ bibleReadingLayout: 'paragraph', readingLineSpacing: 'normal' });
+    await otherSession.patch('/api/auth/me').send({ readingLineSpacing: 'normal' }).expect(200);
     const reset = await otherSession.patch('/api/auth/me').send({ bibleReadingLayout: 'paragraph' });
-    expect(reset.body.user).toMatchObject({ displayName: 'Study account', bibleReadingLayout: 'paragraph' });
+    expect(reset.body.user).toMatchObject({ displayName: 'Study account', readingLineSpacing: 'normal', bibleReadingLayout: 'paragraph' });
   });
 });

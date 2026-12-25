@@ -138,7 +138,7 @@ describe('Bible reading layout', () => {
     }
   });
 
-  it('preserves the focused verse offset during reflow and resumes tracking on user scroll', async () => {
+  it.each(['width', 'spacing'])('preserves the focused verse offset during %s reflow and resumes tracking on user scroll', async change => {
     const verses = [16, 17, 18].map(verseNr => ({
       bibleBookShortTitle: 'John', chapter: 3, verseNr, content: `Verse ${verseNr}`,
     }));
@@ -190,7 +190,8 @@ describe('Bible reading layout', () => {
       await waitFor(() => expect(onScrollNavigate).toHaveBeenLastCalledWith('John 3:17'));
       const requests = passage.mock.calls.length;
 
-      width = 300;
+      if (change === 'width') width = 300;
+      else body.style.lineHeight = '2.1';
       verseHeight = 100;
       act(() => checkSize());
       expect(scrollport.scrollTop).toBe(80);

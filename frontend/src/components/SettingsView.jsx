@@ -3,7 +3,7 @@ import { api } from '../api/client.js';
 import Avatar from './Avatar.jsx';
 
 const MAX_BIO_LENGTH = 1000;
-export default function SettingsView({ user, onUserUpdate, onSaveBibleReadingLayout, onSaveReadingTextSize, onOpenChangePassword, defaultBibleModule, onSetDefaultBibleModule, defaultCommentaryModule, onSetDefaultCommentaryModule, defaultDictionaryModule, onSetDefaultDictionaryModule }) {
+export default function SettingsView({ user, onUserUpdate, onSaveBibleReadingLayout, onSaveReadingLineSpacing, onSaveReadingTextSize, onOpenChangePassword, defaultBibleModule, onSetDefaultBibleModule, defaultCommentaryModule, onSetDefaultCommentaryModule, defaultDictionaryModule, onSetDefaultDictionaryModule }) {
   const username = user?.username ?? '';
 
   // --- Profile (display name, bio, avatar) ---
@@ -393,11 +393,27 @@ export default function SettingsView({ user, onUserUpdate, onSaveBibleReadingLay
               </label>
             </div>
           )}
-          <BibleReadingLayout
+          <ReadingSelect
+            id="bible-reading-layout" label="Bible reading layout"
+            description="Choose how Scripture text is displayed in the Bible reader."
             key={`layout-${user?.id}`}
-            savedLayout={user?.bibleReadingLayout ?? 'paragraph'}
+            saved={user?.bibleReadingLayout ?? 'paragraph'}
             onSave={onSaveBibleReadingLayout}
-          />
+          >
+            <option value="paragraph">Paragraph</option>
+            <option value="verse-by-verse">Verse-by-verse</option>
+          </ReadingSelect>
+          <ReadingSelect
+            id="reading-line-spacing" label="Reading line spacing"
+            key={`spacing-${user?.id}`}
+            saved={user?.readingLineSpacing ?? 'normal'}
+            onSave={onSaveReadingLineSpacing}
+          >
+            <option value="compact">Compact</option>
+            <option value="normal">Normal (default)</option>
+            <option value="relaxed">Relaxed</option>
+            <option value="spacious">Spacious</option>
+          </ReadingSelect>
           <ReadingTextSize key={user?.id} savedSize={user?.readingTextSize ?? 100} onSave={onSaveReadingTextSize} />
         </div>
 
@@ -533,41 +549,38 @@ function ReadingTextSize({ savedSize, onSave }) {
   );
 }
 
-function BibleReadingLayout({ savedLayout, onSave }) {
-  const [pendingLayout, setPendingLayout] = useState(null);
+function ReadingSelect({ id, label, description, saved, onSave, children }) {
+  const [pending, setPending] = useState(null);
   const [error, setError] = useState(null);
 
-  async function changeLayout(event) {
-    const nextLayout = event.target.value;
-    setPendingLayout(nextLayout);
+  async function change(event) {
+    const next = event.target.value;
+    setPending(next);
     setError(null);
     try {
-      await onSave(nextLayout);
+      await onSave(next);
     } catch (err) {
       setError(err.message);
     } finally {
-      setPendingLayout(null);
+      setPending(null);
     }
   }
 
   return (
     <div className="mt-4 space-y-2 border-t border-rule pt-4">
-      <label htmlFor="bible-reading-layout" className="block text-xs text-parchment">Bible reading layout</label>
-      <p id="bible-reading-layout-description" className="text-xs text-muted">
-        Choose how Scripture text is displayed in the Bible reader.
-      </p>
+      <label htmlFor={id} className="block text-xs text-parchment">{label}</label>
+      {description && <p id={id + '-description'} className="text-xs text-muted">{description}</p>}
       <select
-        id="bible-reading-layout"
-        aria-describedby="bible-reading-layout-description"
-        value={pendingLayout ?? savedLayout}
-        onChange={changeLayout}
-        disabled={pendingLayout !== null}
+        id={id}
+        aria-describedby={description ? id + '-description' : undefined}
+        value={pending ?? saved}
+        onChange={change}
+        disabled={pending !== null}
         className="block w-full rounded border border-rule bg-ink px-3 py-2 text-sm text-parchment focus:border-brass disabled:opacity-50"
       >
-        <option value="paragraph">Paragraph</option>
-        <option value="verse-by-verse">Verse-by-verse</option>
+        {children}
       </select>
-      {pendingLayout !== null && <p role="status" className="text-xs text-muted">Saving…</p>}
+      {pending !== null && <p role="status" className="text-xs text-muted">Saving…</p>}
       {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
     </div>
   );

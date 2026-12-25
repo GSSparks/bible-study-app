@@ -85,7 +85,7 @@ export async function bootstrapAdmin({ username, password }) {
       await tx.appSetting.create({ data: { key: 'bootstrap_completed', value: 'true' } });
       return tx.user.create({
         data: { username: username.trim(), passwordHash, role: 'admin' },
-        select: { id: true, username: true, role: true, createdAt: true, bibleReadingLayout: true },
+        select: { id: true, username: true, role: true, createdAt: true, readingLineSpacing: true, bibleReadingLayout: true },
       });
     });
   } catch (err) {
@@ -202,13 +202,13 @@ export async function verifyLogin({ username, password }) {
   }
 
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-  return { id: user.id, username: user.username, role: user.role, readingTextSize: user.readingTextSize, bibleReadingLayout: user.bibleReadingLayout };
+  return { id: user.id, username: user.username, role: user.role, readingTextSize: user.readingTextSize, readingLineSpacing: user.readingLineSpacing, bibleReadingLayout: user.bibleReadingLayout };
 }
 
 const MAX_DISPLAY_NAME_LENGTH = 50;
 const MAX_BIO_LENGTH = 1000;
 
-export async function updateProfile({ userId, displayName, bio, aiOptOut, readingTextSize, bibleReadingLayout }) {
+export async function updateProfile({ userId, displayName, bio, aiOptOut, readingTextSize, readingLineSpacing, bibleReadingLayout }) {
   const data = {};
   if (displayName !== undefined) {
     const trimmed = displayName?.trim() || null;
@@ -232,6 +232,14 @@ export async function updateProfile({ userId, displayName, bio, aiOptOut, readin
     }
     data.bio = bio?.trim() || null;
   }
+  if (readingLineSpacing !== undefined) {
+    if (!['compact', 'normal', 'relaxed', 'spacious'].includes(readingLineSpacing)) {
+      const err = new Error('Invalid reading line spacing.');
+      err.status = 400;
+      throw err;
+    }
+    data.readingLineSpacing = readingLineSpacing;
+  }
   if (bibleReadingLayout !== undefined) {
     if (bibleReadingLayout !== 'paragraph' && bibleReadingLayout !== 'verse-by-verse') {
       const err = new Error('Bible reading layout must be paragraph or verse-by-verse.');
@@ -254,7 +262,7 @@ export async function updateProfile({ userId, displayName, bio, aiOptOut, readin
   return prisma.user.update({
     where: { id: userId },
     data,
-    select: { id: true, username: true, role: true, displayName: true, bio: true, aiOptOut: true, readingTextSize: true, bibleReadingLayout: true },
+    select: { id: true, username: true, role: true, displayName: true, bio: true, aiOptOut: true, readingTextSize: true, readingLineSpacing: true, bibleReadingLayout: true },
   });
 }
 

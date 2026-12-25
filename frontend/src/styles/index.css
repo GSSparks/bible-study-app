@@ -586,6 +586,11 @@
   border-bottom-color: #2E3038 !important;
 }
 
+/* Normal keeps the reader's existing leading-relaxed. */
+.bible-reader-text[data-line-spacing='compact'] { line-height: 1.4; }
+.bible-reader-text[data-line-spacing='relaxed'] { line-height: 1.85; }
+.bible-reader-text[data-line-spacing='spacious'] { line-height: 2.1; }
+
 .bible-reader-text {
   padding-inline: min(2ch, 6%);
   overflow-wrap: anywhere;

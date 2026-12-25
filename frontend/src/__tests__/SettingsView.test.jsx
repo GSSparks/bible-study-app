@@ -111,3 +111,16 @@ it('autosaves the reading layout and restores the last saved choice if a request
   expect(layout).toBeEnabled();
   expect(layout).toHaveValue('verse-by-verse');
 });
+
+it('saves Scripture spacing independently and recovers after a failed change', async () => {
+  const save = vi.fn().mockRejectedValueOnce(new Error('Spacing could not be saved.'));
+  render(<SettingsView user={{ id: 'reader', username: 'reader' }} onSaveReadingLineSpacing={save} />);
+  const spacing = screen.getByLabelText('Reading line spacing');
+  expect(spacing).toHaveValue('normal');
+  expect([...spacing.options].map(option => option.value)).toEqual(['compact', 'normal', 'relaxed', 'spacious']);
+  fireEvent.change(spacing, { target: { value: 'compact' } });
+  expect(save).toHaveBeenCalledWith('compact');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Spacing could not be saved.');
+  expect(spacing).toHaveValue('normal');
+  expect(screen.getByLabelText('Reading text size')).toHaveValue('100');
+});
