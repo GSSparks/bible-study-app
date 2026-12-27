@@ -173,3 +173,47 @@ it('flushes a pending position on visibility loss without adding scroll history'
   expect(stored().focus).toBe('John 1:1');
   expect(stored().history.entries).toEqual(['John 3:16']);
 });
+
+it('resumes only the primary active Bible tab, leaving local history and other panes intact', async () => {
+  const makeTab = (module, reference) => ({ module, title: module, reference, parallels: [] });
+  const row = tabs => ({ type: 'bible', tabs, activeTabIndex: tabs.length - 1, flex: 1 });
+  const history = { entries: ['Luke 24:15'], index: 0 };
+  localStorage.setItem(key, JSON.stringify({ history, columns: [
+    { flex: 2, rows: [row([makeTab('NASB1995', 'Gen 1:1'), makeTab('KJV', 'Luke 24:15')])] },
+    { flex: 1, rows: [row([makeTab('NASB1995', 'Ps 119:105')])] },
+  ] }));
+  const user = { id: 'a', syncReadingPosition: true, readingRevision: 5, readingReference: 'John 1:1' };
+  const save = vi.spyOn(api, 'saveReadingPosition').mockResolvedValue({ readingRevision: 6 });
+  await open(<CellView auth={{ user }} />);
+  const [first, other] = reader.mock.calls.slice(-2).map(([props]) => props);
+  expect(first).toMatchObject({ reference: 'John 1:1', module: 'KJV' });
+  expect(first.readingSync.current).toBeTruthy();
+  expect(other).toMatchObject({ reference: 'Ps 119:105', readingSync: null });
+  act(() => other.onNavigate('Rom 8:28'));
+  hide();
+  expect(save).not.toHaveBeenCalled();
+  expect(stored().columns[0].rows[0].tabs.map(t => t.reference)).toEqual(['Gen 1:1', 'John 1:1']);
+  expect(stored().history.entries).toEqual([...history.entries, 'Rom 8:28']);
+});
+
+it('gives a pending plan passage priority over the account resume verse', async () => {
+  const user = { id: 'a', syncReadingPosition: true, readingRevision: 5, readingReference: 'John 1:1' };
+  const save = vi.spyOn(api, 'saveReadingPosition').mockResolvedValue({ readingRevision: 6 });
+  await open(<CellView auth={{ user }} pendingBibleOpen={{ reference: 'Rom 8:28', nonce: 1 }} />);
+  expect(current().reference).toBe('Rom 8:28');
+  hide();
+  expect(save).toHaveBeenCalledWith('a', 'Rom 8:28', 5);
+});
+
+it('keeps unsent local progress when a cold profile has no newer revision', async () => {
+  const user = { id: 'a', syncReadingPosition: true, readingRevision: 5, readingReference: 'John 1:1' };
+  const page = await open(<CellView auth={{ user }} />);
+  scroll('John 1:12');
+  hide();
+  page.unmount();
+  const again = await open(<CellView auth={{ user }} />);
+  expect(current().reference).toBe('John 1:12');
+  again.unmount();
+  await open(<CellView auth={{ user: { ...user, readingRevision: 6, readingReference: 'Rom 8:28' } }} />);
+  expect(current().reference).toBe('Rom 8:28');
+});

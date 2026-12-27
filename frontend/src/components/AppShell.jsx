@@ -459,6 +459,7 @@ export default function AppShell({ auth }) {
             onUserUpdate={auth.refresh}
             onSaveBibleReadingLayout={value => auth.saveReadingPreference('bibleReadingLayout', value)}
             onSaveReadingLineSpacing={value => auth.saveReadingPreference('readingLineSpacing', value)}
+            onSaveReadingSync={value => auth.saveReadingPreference('syncReadingPosition', value)}
             onSaveReadingTextSize={value => auth.saveReadingPreference('readingTextSize', value)}
             onOpenChangePassword={() => setShowChangePasswordModal(true)}
             defaultBibleModule={defaultBibleModule}

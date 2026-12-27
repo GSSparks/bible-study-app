@@ -213,6 +213,13 @@ export const api = {
 
   // Auth
   bootstrapStatus: () => request('/auth/bootstrap-status'),
+  getReadingPosition: (account, signal) => request('/auth/me/reading-position', {
+    signal, headers: { 'X-Reading-Account': account },
+  }),
+  saveReadingPosition: (account, reference, revision) => request('/auth/me/reading-position', {
+    method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Reading-Account': account },
+    body: JSON.stringify({ reference, revision }),
+  }),
   me: () => request('/auth/me'),
   bootstrap: (payload) => request('/auth/bootstrap', { method: 'POST', body: JSON.stringify(payload) }),
   login: (payload) => request('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),

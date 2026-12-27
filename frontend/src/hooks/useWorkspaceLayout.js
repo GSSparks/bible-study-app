@@ -44,7 +44,7 @@ function defaultLayout(preferred) {
 }
 
 // ReaderPane resolves missing verses against the actual edition.
-function position(value) {
+export function position(value) {
   const m = typeof value === 'string' && value.trim().match(/^(.+?) (\d+)(?::(\d+))?(?:[-–]\d+)?$/);
   if (!m) return null;
   const name = m[1].toLowerCase();
@@ -95,13 +95,13 @@ function loadFromStorage(key, modules, preferred) {
     const entries = history?.entries;
     const valid = Array.isArray(entries) && entries.length <= HISTORY_LIMIT && Number.isInteger(history.index)
       && entries[history.index] && entries.every(position);
-    return { columns, reference, history: valid ? history : null };
+    return { columns, reference, history: valid ? history : null, readingRevision: saved?.readingRevision };
   } catch {
     return null;
   }
 }
 
-function saveToStorage(key, columns, focus, history) {
+function saveToStorage(key, columns, focus, history, readingRevision) {
   try {
     const slim = columns.map((col) => ({
       flex: col.flex,
@@ -120,12 +120,23 @@ function saveToStorage(key, columns, focus, history) {
         reference: row.reference ?? null,
       })),
     }));
-    localStorage.setItem(key, JSON.stringify({ columns: slim, focus: position(focus), history }));
+    localStorage.setItem(key, JSON.stringify({ columns: slim, focus: position(focus), history, readingRevision }));
   } catch {}
 }
 
-export function useWorkspaceLayout(key, modules, preferred, visible) {
-  const [initial] = useState(() => loadFromStorage(key, modules, preferred));
+export function useWorkspaceLayout(key, modules, preferred, visible, resume, revision) {
+  const [initial] = useState(() => {
+    const saved = loadFromStorage(key, modules, preferred);
+    const reference = position(resume);
+    if (!reference || saved?.readingRevision === revision?.current) return saved;
+    // Apply before mounting the reader so we only fetch the requested chapter.
+    const columns = saved?.columns ?? defaultLayout(preferred);
+    const row = columns.flatMap(c => c.rows).find(r => r.type === 'bible');
+    const tab = row?.tabs.find(t => t.id === row.activeTabId);
+    if (!tab?.module) return saved;
+    tab.reference = reference;
+    return { ...saved, columns, reference };
+  });
   const [columns, update] = useState(() => initial?.columns || defaultLayout(preferred));
   const [focusedReference, setFocusedReference] = useState(initial?.reference || DEFAULT_REFERENCE);
   const [navHistory, setNavHistory] = useState(() => initial?.history || { entries: [focusedReference], index: 0 });
@@ -154,7 +165,7 @@ export function useWorkspaceLayout(key, modules, preferred, visible) {
     const prev = previous.current;
     if (prev.columns !== columns || prev.focusedReference !== focusedReference || prev.navHistory !== navHistory) {
       previous.current = { columns, focusedReference, navHistory };
-      pending.current = () => saveToStorage(key, columns, focusedReference, navHistory);
+      pending.current = () => saveToStorage(key, columns, focusedReference, navHistory, revision?.current);
     }
     if (!pending.current) return;
     if (!visible || document.hidden) return flush();

@@ -3,6 +3,7 @@ import { BookOpen, ScrollText, BookA, GitBranch, Compass, FileText, Search, Stic
 import SearchBar from './SearchBar.jsx';
 import WorkspaceLayout from './WorkspaceLayout.jsx';
 import { api } from '../api/client.js';
+import { useReadingSync } from '../hooks/useReadingSync.js';
 import { HISTORY_LIMIT, useWorkspaceLayout } from '../hooks/useWorkspaceLayout.js';
 import { simplifyForTopicalSearch } from '../utils/searchStem.js';
 
@@ -58,7 +59,16 @@ function Workspace({
   onFocusedReferenceChange,
 }) {
   const searchInputRef = useRef(null);
-  const layout = useWorkspaceLayout(storageKey, modules, preferred, visible);
+  const revision = useRef(auth.user?.readingRevision);
+  const resume = !pendingBibleOpen && auth.user?.syncReadingPosition && auth.user.readingReference;
+  const layout = useWorkspaceLayout(storageKey, modules, preferred, visible, resume, revision);
+  const primaryColumn = layout.columns.find(col => col.rows.some(row => row.type === 'bible'));
+  const primary = primaryColumn?.rows.find(row => row.type === 'bible');
+  const firstBibleTab = primary?.tabs.find(tab => tab.id === primary.activeTabId);
+  const readingSync = useReadingSync(auth.user, firstBibleTab, visible, reference => {
+    setPrimaryReference(reference);
+    setFocusedReference(reference);
+  }, revision);
   const { focusedReference, setFocusedReference, navHistory, setNavHistory } = layout;
   const [opening, setOpening] = useState(Boolean(pendingBibleOpen));
   const consumed = useRef(null);
@@ -198,13 +208,11 @@ function Workspace({
   }, [visible, focusedReference, layout.columns]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function setPrimaryReference(reference) {
-    for (const col of layout.columns) {
-      const row = col.rows.find(r => r.type === 'bible' && r.activeTabId);
-      if (row) return layout.setBibleTabReference(col.id, row.id, row.activeTabId, reference);
-    }
+    if (primary?.activeTabId) layout.setBibleTabReference(primaryColumn.id, primary.id, primary.activeTabId, reference);
   }
 
-  function commitFocus(reference) {
+  function commitFocus(reference, paneId = primary?.id) {
+    if (primary?.activeTabId && paneId === primary.id) readingSync?.current?.record(reference);
     setFocusedReference(reference);
     setNavHistory(prev => {
       if (prev.entries[prev.index] === reference) return prev;
@@ -223,6 +231,7 @@ function Workspace({
     if (!ref) return;
     setPrimaryReference(ref);
     setFocusedReference(ref);
+    readingSync?.current?.record(ref);
     setNavHistory({ ...navHistory, index });
   }
 
@@ -258,7 +267,7 @@ function Workspace({
             if (bookChapterOf(tabRef) === targetBC) {
               layout.setActiveTab(col.id, row.id, tab.id);
               layout.setBibleTabReference(col.id, row.id, tab.id, reference);
-              commitFocus(reference);
+              commitFocus(reference, row.id);
               return;
             }
           }
@@ -268,13 +277,11 @@ function Workspace({
 
     // No matching tab — open a new one, seeding it with the target reference
     // so only the new tab starts there; existing tabs keep their own positions.
-    const firstBibleCol = layout.columns.find((c) => c.rows.some((r) => r.type === 'bible'));
-    const firstBibleRow = firstBibleCol?.rows.find((r) => r.type === 'bible');
-    const module = preferred?.name || firstBibleRow?.tabs[0]?.module || '';
-    if (firstBibleCol && firstBibleRow && module) {
+    const module = preferred?.name || primary?.tabs[0]?.module || '';
+    if (primaryColumn && primary && module) {
       const allTabs = layout.columns.flatMap((col) => col.rows.flatMap((row) => row.tabs));
       const title = allTabs.find((t) => t.module === module)?.title || module;
-      layout.addTab(firstBibleCol.id, firstBibleRow.id, module, title, reference);
+      layout.addTab(primaryColumn.id, primary.id, module, title, reference);
       commitFocus(reference);
     } else {
       navigateFocus(reference);
@@ -283,12 +290,10 @@ function Workspace({
 
   function openVerseTab(module, osisRef) {
     setVerseDrawer(null);
-    const firstBibleCol = layout.columns.find((c) => c.rows.some((r) => r.type === 'bible'));
-    const firstBibleRow = firstBibleCol?.rows.find((r) => r.type === 'bible');
-    if (firstBibleCol && firstBibleRow) {
+    if (primaryColumn && primary) {
       const allTabs = layout.columns.flatMap((col) => col.rows.flatMap((row) => row.tabs));
       const title = allTabs.find((t) => t.module === module)?.title || module;
-      layout.addTab(firstBibleCol.id, firstBibleRow.id, module, title, osisRef);
+      layout.addTab(primaryColumn.id, primary.id, module, title, osisRef);
     }
     commitFocus(osisRef);
   }
@@ -391,16 +396,6 @@ function Workspace({
     }
   }
 
-  // Active Bible module comes from the first bible tab found across all columns
-  const firstBibleTab = (() => {
-    for (const col of layout.columns) {
-      for (const row of col.rows) {
-        if (row.type === 'bible' && row.tabs.length > 0) return row.tabs.find(t => t.id === row.activeTabId);
-      }
-    }
-    return null;
-  })();
-
   const shared = {
     focusedReference,
     onNavigate: navigateFocus,
@@ -426,6 +421,7 @@ function Workspace({
     openExternalRef,
     visible,
     commitFocus,
+    readingSync,
     syncFocusedReference: setFocusedReference,
     commentaryRefreshNonce,
     dictionaryRefreshNonce,

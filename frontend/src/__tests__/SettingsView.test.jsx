@@ -124,3 +124,16 @@ it('saves Scripture spacing independently and recovers after a failed change', a
   expect(spacing).toHaveValue('normal');
   expect(screen.getByLabelText('Reading text size')).toHaveValue('100');
 });
+
+it('defaults to local reading and opts into sync independently', async () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  const settings = enabled => <SettingsView user={{ id: 'reader', username: 'reader', syncReadingPosition: enabled }} onSaveReadingSync={save} />;
+  const { rerender } = render(settings(false));
+  const control = screen.getByLabelText('Reading Position');
+  expect(control).toHaveValue('local');
+  fireEvent.change(control, { target: { value: 'sync' } });
+  expect(save).toHaveBeenCalledWith(true);
+  rerender(settings(true));
+  expect(await screen.findByText('Resume where you last stopped reading on any device.')).toBeVisible();
+  expect(control).toHaveValue('sync');
+});

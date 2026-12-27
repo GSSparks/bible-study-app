@@ -145,7 +145,7 @@ function PaneShell({ col, row, shared, layoutOps, primaryBiblePaneId, isDragging
 
   function handleBibleNavigate(ref) {
     if (activeTab) setBibleTabReference(col.id, row.id, activeTab.id, ref);
-    shared.commitFocus(ref);
+    shared.commitFocus(ref, row.id);
   }
 
   const tabStripKind =
@@ -188,7 +188,7 @@ function PaneShell({ col, row, shared, layoutOps, primaryBiblePaneId, isDragging
                     }`}
                   >
                     <button
-                      onClick={() => { setActiveTab(col.id, row.id, tab.id); syncFocusedReference(tab.reference || focusedReference); }}
+                      onClick={() => { shared.readingSync?.current?.interrupt(); setActiveTab(col.id, row.id, tab.id); syncFocusedReference(tab.reference || focusedReference); }}
                       className={`px-2 py-1 ${isActive ? '' : 'hover:text-parchment'}`}
                       title={[tab.title || tab.module, ...(tab.parallels || []).map((p) => p.title || p.module)].filter(Boolean).join(' | ') || undefined}
                     >
@@ -287,6 +287,8 @@ function PaneShell({ col, row, shared, layoutOps, primaryBiblePaneId, isDragging
                       interlinearMode={interlinearMode}
                       onInterlinearToggle={() => setInterlinearMode((m) => !m)}
                       onNavigate={handleBibleNavigate}
+                      readingSync={visible && shared.visible !== false && !row.minimized &&
+                        row.id === primaryBiblePaneId && i === 0 ? shared.readingSync : null}
                       onScrollNavigate={!visible || shared.visible === false || row.minimized ? null : (ref) => {
                         if (activeTab) setBibleTabReference(col.id, row.id, activeTab.id, ref);
                         shared.onReaderScroll(ref);

@@ -1,3 +1,4 @@
+import { toOsis } from '../services/referenceParser.js';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { isBootstrapNeeded, bootstrapAdmin, verifyLogin, verifyPassword, createUser, changePassword, listUsers, updateProfile } from '../services/authService.js';
@@ -76,8 +77,56 @@ authRouter.post('/logout', (req, res, next) => {
 });
 
 authRouter.get('/me', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  // attachUser clears a deleted account's ID, but preserves it on lookup failure.
+  if (req.session.userId && !req.user) return res.status(503).json({ error: 'Session unavailable.' });
+  if (req.user?.suspended) return res.status(403).json({ error: 'Account suspended.' });
+  if (req.user && !req.user.syncReadingPosition) {
+    delete req.user.readingReference;
+    delete req.user.readingRevision;
+  }
   res.json({ user: req.user || null });
 });
+
+// A stale tab may share cookies with a newly signed-in account. The header
+// is only a precondition. All reads and updates use the session's identity.
+authRouter.route('/me/reading-position')
+  .all(requireLogin, (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (req.get('X-Reading-Account') !== req.user.id || !req.user.syncReadingPosition) {
+      return res.sendStatus(403);
+    }
+    next();
+  })
+  .get(async (req, res, next) => {
+    try {
+      const position = await prisma.user.findUnique({
+        where: { id: req.user.id, syncReadingPosition: true },
+        select: { readingReference: true, readingRevision: true, readingUpdatedAt: true },
+      });
+      if (!position) return res.sendStatus(403);
+      res.json(position);
+    } catch (err) { next(err); }
+  })
+  .put(async (req, res, next) => {
+    try {
+      const { reference, revision } = req.body ?? {};
+      if (!Number.isInteger(revision) || revision < 0 || revision >= 2147483647 ||
+          typeof reference !== 'string' || !/^[1-3]?[A-Za-z]{2,12} [1-9]\d{0,2}:[1-9]\d{0,2}$/.test(reference) ||
+          toOsis(reference) !== reference.replace(/[ :]/g, '.')) {
+        return res.status(400).json({ error: 'Invalid reading position.' });
+      }
+      const result = await prisma.user.updateMany({
+        where: {
+          id: req.user.id, syncReadingPosition: true, readingRevision: revision,
+          OR: [{ readingReference: null }, { readingReference: { not: reference } }],
+        },
+        data: { readingReference: reference, readingRevision: { increment: 1 }, readingUpdatedAt: new Date() },
+      });
+      if (!result.count) return res.sendStatus(409);
+      res.json({ readingReference: reference, readingRevision: revision + 1 });
+    } catch (err) { next(err); }
+  });
 
 authRouter.delete('/me', requireLogin, async (req, res, next) => {
   try {
@@ -159,8 +208,8 @@ authRouter.get('/me/export', requireLogin, async (req, res, next) => {
 
 authRouter.patch('/me', requireLogin, async (req, res, next) => {
   try {
-    const { displayName, bio, aiOptOut, readingTextSize, readingLineSpacing, bibleReadingLayout } = req.body;
-    const user = await updateProfile({ userId: req.user.id, displayName, bio, aiOptOut, readingTextSize, readingLineSpacing, bibleReadingLayout });
+    const { displayName, bio, aiOptOut, readingTextSize, readingLineSpacing, syncReadingPosition, bibleReadingLayout } = req.body;
+    const user = await updateProfile({ userId: req.user.id, displayName, bio, aiOptOut, readingTextSize, readingLineSpacing, syncReadingPosition, bibleReadingLayout });
     res.json({ user });
   } catch (err) {
     next(err);
