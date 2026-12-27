@@ -87,7 +87,12 @@ it('covers the 66 books once in 365 numbered days with matching labels', () => {
     });
     expect(expanded).toEqual(passages);
   });
-  expect(schedule[279].passages).toEqual(['Ps 119']);
+  expect(schedule[149].passages).toEqual(['Ps 119']);
+  expect(refs.indexOf('Ps 119')).toBe(refs.indexOf('1Kgs 2') + 1);
+  expect(refs.slice(refs.indexOf('Acts 14'), refs.indexOf('Acts 15') + 1)).toEqual([
+    'Acts 14', 'Jas 1', 'Jas 2', 'Jas 3', 'Jas 4', 'Jas 5',
+    'Gal 1', 'Gal 2', 'Gal 3', 'Gal 4', 'Gal 5', 'Gal 6', 'Acts 15',
+  ]);
   expect(refs.indexOf('Ps 59')).toBe(refs.indexOf('1Sam 19') + 1);
   expect(refs.indexOf('Dan 8')).toBeLessThan(refs.indexOf('Dan 5'));
   expect(refs.indexOf('John 19')).toBeLessThan(refs.indexOf('Matt 28'));
