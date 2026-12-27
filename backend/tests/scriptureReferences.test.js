@@ -58,12 +58,32 @@ describe('Scripture notes across chapters', () => {
 
   it('counts matching verses on both sides of the chapter break without duplicating a note', async () => {
     const note = { id: 'quick-note', body: '[[Jn 3:17–4:3]] [[John 4:1]]', reference: null };
-    vi.spyOn(prisma.note, 'findMany').mockResolvedValue([note]);
+    await prisma.user.create({ data: { id: 'reader', username: 'reader', passwordHash: 'test' } });
+    await prisma.note.create({ data: { ...note, userId: 'reader', tags: [] } });
     expect(await findScriptureNotes('reader', 'John 3')).toEqual(
       Object.fromEntries(Array.from({ length: 20 }, (_, index) => [index + 17, 1])),
     );
     expect(await findScriptureNotes('reader', 'John 4')).toEqual({ 1: 1, 2: 1, 3: 1 });
     expect(await findScriptureNotes('reader', 'John 3:36-4:1', true)).toMatchObject([note]);
     expect(await findScriptureNotes('reader', 'John 4:4', true)).toEqual([]);
+  });
+
+  it('revalidates Markdown associations across edits and deletes, even with unchanged timestamps', async () => {
+    const userId = 'owner';
+    await prisma.user.createMany({ data: [userId, 'other'].map(id => ({ id, username: id, passwordHash: 'test' })) });
+    const updatedAt = new Date(123456789);
+    await prisma.note.createMany({ data: [
+      { userId, id: 'draft', reference: 'John 3:16', body: '[[John 3:16]] [[John 3:999]]', tags: [], updatedAt },
+    ] });
+    expect(await findScriptureNotes(userId, 'John 3')).toEqual({ 16: 1 });
+    const notes = await findScriptureNotes(userId, 'John 3:16', true);
+    expect(notes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'draft', invalidScriptureTags: ['John 3:999'] }),
+    ]));
+    expect(await findScriptureNotes('other', 'John 3:16', true)).toEqual([]);
+    await prisma.note.update({ where: { id: 'draft' }, data: { body: '[[John 3:18]]', reference: null, updatedAt } });
+    expect(await findScriptureNotes(userId, 'John 3', false)).toEqual({ 18: 1 });
+    await prisma.note.delete({ where: { id: 'draft' } });
+    expect(await findScriptureNotes(userId, 'John 3')).toEqual({});
   });
 });
