@@ -263,7 +263,7 @@ export default function ReadingPlanTab({ isLoggedIn, isAdmin, onOpenInBible }) {
                         {Array.isArray(day.passages) && day.passages.length > 0 && (
                           <div className="mt-1 flex flex-wrap gap-1.5">
                             {day.passages.map((p) => (
-                              <button key={p} onClick={() => onOpenInBible?.(p)} className="rounded border border-rule px-2 py-0.5 font-mono text-xs text-verdigris hover:border-brass hover:text-brass">{p}</button>
+                              <button key={p} onClick={() => onOpenInBible?.(p)} className="reading-plan-passage rounded border border-rule px-2 py-0.5 font-mono text-xs text-verdigris hover:border-brass hover:text-brass">{p}</button>
                             ))}
                           </div>
                         )}

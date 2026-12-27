@@ -1,4 +1,7 @@
 import { expect, it } from 'vitest';
+import { prisma } from '../src/db/prisma.js';
+import { ensureBuiltInPlans } from '../src/services/readingPlanService.js';
+import { bootstrapTestAdmin, createAuthAgent, getApp } from './helpers.js';
 import { chronologicalPlan } from '../src/services/chronologicalPlan.js';
 
 const counts = {
@@ -96,4 +99,29 @@ it('covers the 66 books once in 365 numbered days with matching labels', () => {
   expect(refs.indexOf('Ps 59')).toBe(refs.indexOf('1Sam 19') + 1);
   expect(refs.indexOf('Dan 8')).toBeLessThan(refs.indexOf('Dan 5'));
   expect(refs.indexOf('John 19')).toBeLessThan(refs.indexOf('Matt 28'));
+});
+
+it('seeds fresh installs and upgrades once without replacing custom plans or progress', async () => {
+  const user = await bootstrapTestAdmin(createAuthAgent(await getApp()));
+  await ensureBuiltInPlans();
+  const plans = await prisma.readingPlan.findMany();
+  expect(plans).toHaveLength(3);
+  const builtIn = plans.find(p => p.name === chronologicalPlan.name);
+  expect(builtIn).toMatchObject(chronologicalPlan);
+
+  // Simulate an installation with only the earlier built-ins and a namesake custom plan.
+  await prisma.readingPlan.delete({ where: { id: builtIn.id } });
+  const custom = await prisma.readingPlan.create({
+    data: { name: chronologicalPlan.name, schedule: [chronologicalPlan.schedule[0]] },
+  });
+  const progress = await prisma.readingPlanProgress.create({
+    data: { userId: user.id, planId: custom.id, dayNumber: 1 },
+  });
+  const existing = await prisma.readingPlan.findMany();
+  await ensureBuiltInPlans();
+  await ensureBuiltInPlans();
+  const upgraded = await prisma.readingPlan.findMany();
+  expect(upgraded).toHaveLength(4);
+  expect(upgraded).toEqual(expect.arrayContaining([...existing, expect.objectContaining(chronologicalPlan)]));
+  expect(await prisma.readingPlanProgress.findMany()).toEqual([progress]);
 });

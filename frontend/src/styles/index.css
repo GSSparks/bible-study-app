@@ -69,6 +69,17 @@
   --color-page-border: 207 195 163;
 }
 
+/* Keep small links legible on the dark panel and numbers on parchment. */
+[data-theme="vesper-dusk"] .reading-plan-passage {
+  color: theme('colors.brass');
+}
+[data-theme="vesper-dusk"] [data-verse-number] {
+  color: theme('colors.verdigris');
+}
+[data-theme="vesper-dusk"] [data-verse-number]:hover {
+  color: theme('colors.pageText');
+}
+
 /* Aegean — deep ocean & teal */
 [data-theme="aegean"] {
   --color-ink:         8 20 36;
