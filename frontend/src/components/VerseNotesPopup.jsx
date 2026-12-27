@@ -8,16 +8,18 @@ export default function VerseNotesPopup({ reference, x, y, noteVersion, onClose,
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    let active = true;
-    api.getScriptureNotes(reference, { details: true }).then(
+    const controller = new AbortController();
+    setNotes(null);
+    setError(null);
+    api.getScriptureNotes(reference, { details: true, urgent: true, signal: controller.signal }).then(
       (entries) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setNotes(entries);
         setError(null);
       },
-      (err) => { if (active) setError(err.message); },
+      (err) => { if (!controller.signal.aborted) setError(err.message); },
     );
-    return () => { active = false; };
+    return () => controller.abort();
   }, [reference, noteVersion]);
 
   const width = Math.min(480, window.innerWidth - 16);

@@ -34,6 +34,7 @@ describe('Scripture selection toolbar', () => {
     vi.spyOn(api, 'listHighlights').mockResolvedValue([]);
     vi.spyOn(api, 'getScriptureNotes').mockResolvedValue({});
     vi.spyOn(api, 'getCommentaryEntry').mockResolvedValue(null);
+    vi.spyOn(api, 'getCommentaryMatches').mockResolvedValue([]);
     vi.stubGlobal('IntersectionObserver', class {
       observe() {}
       disconnect() {}

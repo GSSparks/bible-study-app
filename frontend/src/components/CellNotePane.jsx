@@ -1,19 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import MDEditor from '@uiw/react-md-editor';
 import { scriptureEditorPreview } from '../utils/rehypeVerseRefs.js';
 import { ChevronDown, Plus, Save, Trash2, Download } from 'lucide-react';
 import PassageNotesList from './PassageNotesList.jsx';
-import { api } from '../api/client.js';
+import { api, subscribeToNoteChanges, getNoteVersion } from '../api/client.js';
 import '@uiw/react-md-editor/markdown-editor.css';
 import '@uiw/react-markdown-preview/markdown.css';
 
 const DEBOUNCE_MS = 2000;
 
-export default function CellNotePane({ isLoggedIn = false, focusedReference = null, bibleModule, onNavigate }) {
+export default function CellNotePane({ visible = true, isLoggedIn = false, focusedReference = null, bibleModule, onNavigate }) {
+  const version = useSyncExternalStore(subscribeToNoteChanges, getNoteVersion);
   const [generalNotes, setGeneralNotes] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  const [mode, setMode] = useState('notes'); // 'notes' | 'passage'
+  const [mode, setMode] = useState('passage'); // 'notes' | 'passage'
   const [selectedId, setSelectedId] = useState(null);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -33,24 +34,22 @@ export default function CellNotePane({ isLoggedIn = false, focusedReference = nu
 
   // ── Data loading ───────────────────────────────────────────────────────────
 
-  const loadNotes = useCallback(async () => {
-    if (!isLoggedIn) return;
+  useEffect(() => {
+    if (!visible || mode !== 'notes' || !isLoggedIn) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoading(true);
-    try {
-      const all = await api.listNotes();
+    api.listNotes({ freestanding: true, signal }).then(all => {
+      if (signal.aborted) return;
       setGeneralNotes(
         all
           .filter((n) => !n.reference && !(n.tags || []).includes('personal-commentary') && !n.fromAssistant)
           .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
       );
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [isLoggedIn]);
-
-  useEffect(() => { loadNotes(); }, [loadNotes]);
+    }).catch(e => { if (!signal.aborted) setError(e.message); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [isLoggedIn, visible, mode, version]);
 
   // ── Note selection helpers ─────────────────────────────────────────────────
 

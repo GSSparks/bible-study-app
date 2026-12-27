@@ -56,6 +56,16 @@ const NAV_GROUPS = [
   },
 ];
 
+// Avoid fetching the map gallery and Quick Bible on reader startup.
+// Once opened, keep each mounted so its selection and scroll position survive.
+function useOpened(open) {
+  const [opened, setOpened] = useState(open);
+  useEffect(() => {
+    if (open) setOpened(true);
+  }, [open]);
+  return open || opened;
+}
+
 export default function AppShell({ auth }) {
   const readingTextSize = auth.user?.readingTextSize ?? 100;
   useEffect(() => {
@@ -72,6 +82,7 @@ export default function AppShell({ auth }) {
   // pathParts[1] is the sub-param when present (username, studyId).
   const pathParts = location.pathname.split('/').filter(Boolean);
   const activeView = pathParts[0] || 'cell';
+  const mapsOpened = useOpened(activeView === 'map');
   const locationSub = pathParts[1] ?? null;
   // /scriptoriums/:scriptoriumId/studies/:studyId[/builder]
   const urlScriptoriumId = activeView === 'scriptoriums' ? locationSub : null;
@@ -85,6 +96,7 @@ export default function AppShell({ auth }) {
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
   const [biblePanelOpen, setBiblePanelOpen] = useState(false);
+  const biblePanelMounted = useOpened(biblePanelOpen);
   const [pendingBiblePanel, setPendingBiblePanel] = useState(null);
   const [currentBibleRef, setCurrentBibleRef] = useState(null);
   // 'ScriptKata' as the initial value matches the backend's own
@@ -508,7 +520,7 @@ export default function AppShell({ auth }) {
           />
         </div>
         <div className={activeView === 'map' ? 'h-full' : 'hidden'}>
-          <BiblicaMapsView />
+          {mapsOpened && <BiblicaMapsView />}
         </div>
         {activeView !== 'cell' &&
           activeView !== 'codex' &&
@@ -526,7 +538,8 @@ export default function AppShell({ auth }) {
       </main>
       </div>
 
-      <BiblePanel
+      {biblePanelMounted && <BiblePanel
+        key={auth.user?.id ?? 'guest'}
         isLoggedIn={Boolean(auth.user)}
         open={biblePanelOpen}
         onClose={() => setBiblePanelOpen(false)}
@@ -534,7 +547,7 @@ export default function AppShell({ auth }) {
         onPendingConsumed={() => setPendingBiblePanel(null)}
         defaultBibleModule={defaultBibleModule}
         onReferenceChange={setCurrentBibleRef}
-      />
+      />}
       <BookPanel
         open={bookPanelOpen}
         onClose={() => setBookPanelOpen(false)}

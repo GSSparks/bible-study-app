@@ -87,7 +87,7 @@ export default function DictionaryPane({ module, focusedReference, onVerseRefCli
 
   useEffect(() => {
     if (!module) return;
-    let cancelled = false;
+    const controller = new AbortController();
     setError(null);
     setMode('probing');
 
@@ -96,9 +96,9 @@ export default function DictionaryPane({ module, focusedReference, onVerseRefCli
       return;
     }
     api
-      .getPassage(module, focusedReference)
+      .getLinkedPassage(module, focusedReference, controller.signal)
       .then((res) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         if (res.verses?.length > 0) {
           setRefVerses(res.verses);
           setMode('reference');
@@ -107,11 +107,9 @@ export default function DictionaryPane({ module, focusedReference, onVerseRefCli
         }
       })
       .catch(() => {
-        if (!cancelled) setMode('keys');
+        if (!controller.signal.aborted) setMode('keys');
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [module, focusedReference, refreshNonce]);
 
   useEffect(() => {
