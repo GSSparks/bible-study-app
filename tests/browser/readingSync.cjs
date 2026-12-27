@@ -98,7 +98,7 @@ async function run(engine, admin) {
     assert.deepEqual(desk.calls, ['PUT', 'GET']);
     // Use the reader's reference entry to move to Romans.
     await pad.page.setViewportSize({ width: 1100, height: 810 });
-    const input = pad.page.getByPlaceholder('Reference or keyword — / to focus');
+    const input = pad.page.getByRole('main').getByPlaceholder('Reference or keyword — / to focus');
     await input.fill('Romans 8:20');
     await input.press('Enter'); await input.blur();
     await wait(900);
