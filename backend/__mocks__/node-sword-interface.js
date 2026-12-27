@@ -61,7 +61,7 @@ export default class NodeSwordInterface {
 
   uninstallModule(_module) {}
 
-  reloadLocalModules() {}
+  refreshLocalModules() {}
 
   getSwordVersion() {
     return '1.9.0';

@@ -36,15 +36,20 @@ const BIBLE_BOOKS = [
 export class SwordService {
   constructor(createCatalog = createSwordCatalog) {
     recoverSwordCatalog(config.swordModulesPath);
-    this.sword = this._openSword();
+    this.sword = new NodeSwordInterface(config.swordModulesPath);
+    try {
+      this.sword.enableMarkup();
+    } catch (err) {
+      console.warn('enableMarkup() failed — Strong\'s word-click will not work:', err.message);
+    }
     this._nativeOperations = new Set();
     this.refreshCatalog = createCatalog(config.swordModulesPath, async (replace) => {
-      // Downloads run in another process. Swap the catalog and reopen the
-      // binding only once async native searches and module operations finish.
+      // A second binding can crash subsequent reads on ARM64. Refresh the
+      // existing repository manager after native searches and installs finish.
       while (this._nativeOperations.size) {
         await Promise.allSettled(this._nativeOperations);
       }
-      replace(() => { this.sword = this._openSword(); });
+      replace(() => this.sword.refreshLocalModules());
     });
     // moduleCode -> { strongsIndex: Map(strongsKey -> occurrences),
     // verses: [{book, chapter, verse, text, strongsSequence}] }, built
@@ -62,16 +67,6 @@ export class SwordService {
     // Serializes all SWORD search calls — node-sword-interface throws if
     // getModuleSearchResults() is called concurrently.
     this._searchLock = Promise.resolve();
-  }
-
-  _openSword() {
-    const sword = new NodeSwordInterface(config.swordModulesPath);
-    try {
-      sword.enableMarkup();
-    } catch (err) {
-      console.warn('enableMarkup() failed — Strong\'s word-click will not work:', err.message);
-    }
-    return sword;
   }
 
   async _ensureRepoConfig() {

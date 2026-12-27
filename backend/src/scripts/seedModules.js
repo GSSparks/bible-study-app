@@ -36,14 +36,14 @@ const STARTER_MD = [
 
 async function seedSword() {
   recoverSwordCatalog(SWORD_MODULES_PATH);
-  let sword = new NodeSwordInterface(SWORD_MODULES_PATH);
+  const sword = new NodeSwordInterface(SWORD_MODULES_PATH);
 
   // Ensure repo config is available (downloads from CrossWire if needed)
   try {
     if (!sword.repositoryConfigExisting()) {
       console.log('[seed] Fetching SWORD repository config…');
       await createSwordCatalog(SWORD_MODULES_PATH)();
-      sword = new NodeSwordInterface(SWORD_MODULES_PATH);
+      sword.refreshLocalModules();
       if (!sword.repositoryConfigExisting()) {
         console.warn('[seed] No SWORD repository config available — skipping SWORD seeding');
         return;
