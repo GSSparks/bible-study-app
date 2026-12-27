@@ -194,6 +194,8 @@ The **Cursus** view combines a **Calendar** and a **Reading Plan** tab.
 
 **Reading Plan tab** — day-by-day schedules of Bible passages. Clicking a day's passage link opens it in the Cell. Completion is tracked per day and shown with a progress ring. Admins create and manage plans in **Admin → Reading Plans**.
 
+**Chronological Bible in One Year** covers all 1,189 chapters in 365 days. It keeps chapters intact, so parallel narratives can overlap and the placement of undated passages is approximate.
+
 ## Scriptoriums
 
 Study groups with:

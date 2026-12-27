@@ -1,4 +1,5 @@
 import { prisma } from '../db/prisma.js';
+import { chronologicalPlan } from './chronologicalPlan.js';
 
 const NT_BOOKS = [
   { abbr: 'Matt',    chapters: 28 },
@@ -111,9 +112,14 @@ export async function ensureBuiltInPlans() {
           isBuiltIn: true,
           schedule: buildPsalmsProverbsPlan(),
         },
+        chronologicalPlan,
       ],
     });
     return;
+  }
+
+  if (!existing.some((plan) => plan.name === chronologicalPlan.name)) {
+    await prisma.readingPlan.create({ data: chronologicalPlan });
   }
 
   // Patch any NT plan that was seeded with the truncated 10-day schedule
