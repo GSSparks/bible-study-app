@@ -31,7 +31,7 @@ ScriptKata is a self-hosted Bible study environment: real text from the SWORD en
 - **Scriptoriums** — invite-only or public study groups with a group feed, Studies, Resources, Members management, and a Daily Devotional sidebar.
 - **Studies** — structured multi-week studies inside a Scriptorium or solo: lessons with leader notes, per-lesson completion, threaded discussion, attached resources, and AI-drafted lesson outlines.
 - **Fellows** — follow other users and send connection requests; search users by name.
-- **Admin** — module installation from CrossWire repositories, per-module visibility controls, user management, full instance branding (name, logo upload, 5-theme theming system), and a metrics dashboard.
+- **Admin** — module installation from CrossWire repositories, per-module visibility controls, user management, full instance branding (name, logo upload, seven built-in themes), and a metrics dashboard.
 - **Mobile layout** — responsive at every breakpoint; all sidebar-detail views (Books, Library, Notes, Cursus, Scriptoriums, Codex, Calendar) switch to a list → detail navigation pattern on small screens; Cursus tab labels collapse to icons on mobile.
 
 ## Stack
@@ -268,7 +268,7 @@ Admins upload reference PDFs; all users can browse and search. Extracted text (c
 - **Daily Devotional** — select which installed Daily module shows in the Scriptorium sidebar
 - **Reading Plans** — create and manage reading schedules
 - **Users** — create and list user accounts
-- **Branding** — set the instance display name and site URL; upload a custom logo; choose from six built-in colour themes (Classic, Ember, Vesper, Aegean, Codex, Gruvbox); install custom themes from JSON; select display and UI fonts
+- **Branding** — set the instance display name and site URL; upload a custom logo; choose from seven built-in colour themes (Classic, Ember, Vesper, Vesper Dusk, Aegean, Codex, Gruvbox); install custom themes from JSON; select display and UI fonts
 - **Metrics** — DB health and usage counts
 
 ## Auth model
@@ -347,7 +347,7 @@ biblicaopenbiblemaps/  git submodule — Biblica Open Bible Maps PNG assets
 
 Dark ink/parchment palette with a brass accent for primary actions and a verdigris accent for cross-references and annotations. Source Serif 4 for display text, IBM Plex Sans for UI, IBM Plex Mono for module codes and references. Responsive at the `lg` Tailwind breakpoint (1024px).
 
-**Theming** is implemented via CSS custom properties on the `<html>` element (`[data-theme="..."]`). Tailwind colors are defined as `rgb(var(--color-NAME) / <alpha-value>)` to preserve opacity-modifier support. The active theme is stored in `localStorage` and applied synchronously in `main.jsx` before React hydrates, eliminating flash-of-wrong-theme. Six themes ship out of the box. Custom themes can be installed from Admin → Branding by pasting a JSON object — see `example-theme.json` in the repo root for the full format:
+**Theming** is implemented via CSS custom properties on the `<html>` element (`[data-theme="..."]`). Tailwind colors are defined as `rgb(var(--color-NAME) / <alpha-value>)` to preserve opacity-modifier support. The active theme is stored in `localStorage` and applied synchronously in `main.jsx` before React hydrates, eliminating flash-of-wrong-theme. Seven themes ship out of the box. Vesper Dusk keeps Vesper’s amber interface and darkens the reading surface. Custom themes can be installed from Admin → Branding by pasting a JSON object — see `example-theme.json` in the repo root for the full format:
 
 ```json
 {
