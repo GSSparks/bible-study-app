@@ -12,7 +12,7 @@ vi.mock('../components/ReaderPane.jsx', () => ({
 }));
 vi.mock('../components/VerseDrawer.jsx', () => ({ default: () => null }));
 vi.mock('../components/CellNotePane.jsx', () => ({
-  default: ({ focusedReference, onNavigate }) => focusedReference && <button onClick={() => onNavigate('Ps 119:105')}>Open note passage</button>,
+  default: ({ visible, onNavigate }) => visible && <button onClick={() => onNavigate('Ps 119:105')}>Open note passage</button>,
 }));
 vi.mock('../components/CommentaryPane.jsx', () => ({ default: () => null }));
 vi.mock('../components/ModulePicker.jsx', () => ({

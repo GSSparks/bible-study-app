@@ -78,8 +78,10 @@ async function run(engine, admin) {
     for (const ref of ['Luke 24:52', 'Luke 24:53', 'John 1:1']) await desk.scroll(ref);
     await desk.saved('John 1:1');
     assert.deepEqual(desk.calls, ['PUT']);
-    await pad.context.request.patch('/api/auth/me', { data: { bibleReadingLayout: 'verse-by-verse', readingTextSize: 115 } });
+    const preferences = await pad.context.request.patch('/api/auth/me', { data: { bibleReadingLayout: 'verse-by-verse', readingTextSize: 115, readingLineSpacing: 'spacious' } });
+    assert.ok(preferences.ok());
     await pad.open('John 1:1');
+    assert.equal(await pad.page.locator('[data-line-spacing="spacious"]:visible').count(), 1);
     assert.deepEqual(pad.calls, []);
     assert.equal(await pad.page.evaluate(k => JSON.parse(localStorage.getItem(k)).columns[0].rows[0].tabs[0].module, pad.storage), 'BSB');
     await pad.page.setViewportSize({ width: 1025, height: 730 });
