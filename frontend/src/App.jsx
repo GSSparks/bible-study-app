@@ -1,6 +1,6 @@
 import BootstrapScreen from './components/BootstrapScreen.jsx';
 import AppShell from './components/AppShell.jsx';
-import { BibleReadingLayoutContext } from './contexts/BibleReadingLayoutContext.js';
+import { BibleReadingLayoutContext, ReadingLineSpacingContext } from './contexts/BibleReadingLayoutContext.js';
 import { useAuth } from './hooks/useAuth.js';
 
 export default function App() {
@@ -24,7 +24,9 @@ export default function App() {
   // auth.user being null.
   return (
     <BibleReadingLayoutContext.Provider value={auth.user?.bibleReadingLayout ?? 'paragraph'}>
-      <AppShell auth={auth} />
+      <ReadingLineSpacingContext.Provider value={auth.user?.readingLineSpacing ?? 'normal'}>
+        <AppShell auth={auth} />
+      </ReadingLineSpacingContext.Provider>
     </BibleReadingLayoutContext.Provider>
   );
 }

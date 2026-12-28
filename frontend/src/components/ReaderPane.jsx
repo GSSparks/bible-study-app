@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api/client.js';
-import { BibleReadingLayoutContext } from '../contexts/BibleReadingLayoutContext.js';
+import { BibleReadingLayoutContext, ReadingLineSpacingContext } from '../contexts/BibleReadingLayoutContext.js';
 import useScriptureNotes from '../hooks/useScriptureNotes.js';
 import { getAdjacentChapter, BIBLE_BOOKS } from '../utils/bibleBooks.js';
 import { parseVerseTokens, collectStrongsKeys } from '../utils/parseInterlinear.js';
@@ -140,6 +140,7 @@ export default function ReaderPane({
   secondary = false,
 }) {
   const readingLayout = useContext(BibleReadingLayoutContext);
+  const spacing = useContext(ReadingLineSpacingContext);
   const verseByVerse = readingLayout === 'verse-by-verse';
   const [verses, setVerses] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -640,11 +641,11 @@ export default function ReaderPane({
       if (!width) return; // Keep the anchor when the workspace is hidden behind Settings.
 
       const layout = content.dataset.readingLayout;
-      const fontSize = getComputedStyle(content).fontSize;
+      const { fontSize, lineHeight } = getComputedStyle(content);
       const reflowed = previous && (
-        width !== previous.width || layout !== previous.layout || fontSize !== previous.fontSize
+        width !== previous.width || layout !== previous.layout || fontSize !== previous.fontSize || lineHeight !== previous.lineHeight
       );
-      previous = { width, layout, fontSize };
+      previous = { width, layout, fontSize, lineHeight };
 
       const key = lastEmittedKey.current;
       const verse = verseRefs.current.get(key);
@@ -683,7 +684,7 @@ export default function ReaderPane({
 
   useLayoutEffect(() => {
     checkReflowRef.current?.();
-  }, [readingLayout, focusedVerseKey]);
+  }, [readingLayout, spacing, focusedVerseKey]);
 
   function toggleInterlinear() {
     if (onInterlinearToggle) {
@@ -972,6 +973,7 @@ export default function ReaderPane({
         <div
           ref={selectionContentRef}
           data-reading-layout={readingLayout}
+          data-line-spacing={spacing}
           className="font-display text-base leading-relaxed reading-text text-pageText verse-content bible-reader-text"
           onClick={handleClick}
           onPointerDown={(event) => { selectionPointer.current = event.pointerType; }}
