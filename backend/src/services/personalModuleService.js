@@ -1,6 +1,6 @@
 import { marked } from 'marked';
 import { prisma } from '../db/prisma.js';
-import { toOsis, splitOsisSequence } from './referenceParser.js';
+import { toOsis, splitOsisSequence, osisVerseOrder } from './referenceParser.js';
 import { getMarkdownScripture, renderScriptureMarkdown } from './markdownScripture.js';
 
 /**
@@ -158,16 +158,33 @@ function osisOverlaps(aItem, bItem) {
   return aStartAbs <= bEndAbs && bStartAbs <= aEndAbs;
 }
 
-/** Returns the list of verse references that have a personal commentary
- *  note whose reference starts with `prefix` (e.g. "John 3:"). Commentary
- *  notes are regular Note records tagged 'personal-commentary'. */
+/** Expand stored ranges to markers only within the requested chapter. */
 export async function listPersonalCommentaryEntryRefs(prefix, userId) {
-  if (!userId) return [];
+  if (!userId || typeof prefix !== 'string' || !prefix.endsWith(':')) return [];
+  const chapter = toOsis(prefix.slice(0, -1));
+  if (!chapter || chapter.includes(',')) return [];
+  const [start, end = start] = chapter.split('-').map(osisVerseOrder);
+  if (Math.floor(start / 1000) !== Math.floor(end / 1000)) return [];
   const notes = await prisma.note.findMany({
-    where: { userId, tags: { has: 'personal-commentary' }, reference: { startsWith: prefix } },
+    where: { userId, tags: { has: 'personal-commentary' }, reference: { not: null } },
     select: { reference: true },
   });
-  return notes.map((n) => n.reference);
+  const markers = new Set();
+  for (const { reference } of notes) {
+    const osis = toOsis(reference);
+    if (!osis) continue;
+    for (const item of splitOsisSequence(osis)) {
+      const [from, to = from] = item.split('-').map(osisVerseOrder);
+      for (let i = Math.max(start, from); i <= Math.min(end, to); i++) markers.add(prefix + (i % 1000));
+    }
+  }
+  return [...markers];
+}
+
+export async function listMatchingPersonalCommentary(reference, userId) {
+  if (!userId) return [];
+  const matches = await matchingCommentary(reference, userId);
+  return matches.map(({ note }) => note);
 }
 
 /** Fetches the personal commentary note for the given reference, or null.
@@ -288,23 +305,7 @@ export async function importPersonalCommentaryFromMarkdown(markdown, userId) {
  *  verification only. */
 export async function getPersonalPassage(moduleCode, humanReference, userId) {
   await assertOwnsModule(moduleCode, userId);
-  const osis = toOsis(humanReference);
-  if (!osis) return [];
-  const queryItems = splitOsisSequence(osis);
-
-  const notes = await prisma.note.findMany({
-    where: { userId, tags: { has: 'personal-commentary' }, reference: { not: null } },
-  });
-
-  const matches = [];
-  for (const note of notes) {
-    const entryOsis = toOsis(note.reference);
-    if (!entryOsis) continue;
-    const entryItems = splitOsisSequence(entryOsis);
-    const overlaps = queryItems.some((q) => entryItems.some((e) => osisOverlaps(q, e)));
-    if (overlaps) matches.push({ note, entryItems });
-  }
-
+  const matches = await matchingCommentary(humanReference, userId);
   return matches.map(({ note, entryItems }) => {
     const firstItem = entryItems[0];
     const point = parseOsisPoint(firstItem.includes('-') ? firstItem.split('-')[0] : firstItem);
@@ -316,4 +317,25 @@ export async function getPersonalPassage(moduleCode, humanReference, userId) {
       titles: [],
     };
   });
+}
+
+async function matchingCommentary(humanReference, userId) {
+  const osis = toOsis(humanReference);
+  if (!osis) return [];
+  const queryItems = splitOsisSequence(osis);
+
+  const notes = await prisma.note.findMany({
+    where: { userId, tags: { has: 'personal-commentary' }, reference: { not: null } },
+    select: { id: true, reference: true, title: true, body: true },
+  });
+
+  const matches = [];
+  for (const note of notes) {
+    const entryOsis = toOsis(note.reference);
+    if (!entryOsis) continue;
+    const entryItems = splitOsisSequence(entryOsis);
+    const overlaps = queryItems.some((q) => entryItems.some((e) => osisOverlaps(q, e)));
+    if (overlaps) matches.push({ note, entryItems });
+  }
+  return matches;
 }

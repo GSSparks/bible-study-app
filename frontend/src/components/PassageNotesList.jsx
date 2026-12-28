@@ -23,13 +23,14 @@ export default function PassageNotesList({
       setError(null);
       return;
     }
-    if (!reference) return;
-    let active = true;
-    api.getScriptureNotes(reference, { details: true }).then(
-      (notes) => { if (active) setResult({ reference, notes }); },
-      (err) => { if (active) setError(err.message); },
+    if (!reference) { setResult(null); return; }
+    const controller = new AbortController();
+    setError(null);
+    api.getScriptureNotes(reference, { details: true, signal: controller.signal }).then(
+      (notes) => { if (!controller.signal.aborted) setResult({ reference, notes }); },
+      (err) => { if (!controller.signal.aborted) { setResult(null); setError(err.message); } },
     );
-    return () => { active = false; };
+    return () => controller.abort();
   }, [reference, isLoggedIn, version]);
 
   function setDraft(note, fields = note) {

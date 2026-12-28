@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useSyncExternalStore, useState } from 'react';
 import { ChevronRight, ChevronDown } from 'lucide-react';
-import { api } from '../api/client.js';
+import { api, getNoteVersion, subscribeToNoteChanges } from '../api/client.js';
 
 function extractStrongsFromVerses(verses) {
   const seen = new Set();
@@ -49,6 +49,7 @@ function Section({ title, badge, open, onToggle, children }) {
 
 export default function LinksPane({
   focusedReference,
+  refreshNonce,
   defaultBibleModule,
   onStrongsClick,
   onVerseRefClick,
@@ -64,17 +65,17 @@ export default function LinksPane({
 
   useEffect(() => {
     if (!defaultBibleModule || !focusedReference) { setWordsInVerse([]); return; }
-    let cancelled = false;
+    const controller = new AbortController();
     setLoadingLexicon(true);
-    api.getPassage(defaultBibleModule, focusedReference)
+    api.getLinkedPassage(defaultBibleModule, focusedReference, controller.signal)
       .then(async (res) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         const words = extractStrongsFromVerses(res.verses || []);
         setWordsInVerse(words);
         const missing = words.map((w) => w.key).filter((k) => !strongsCache.has(k));
         if (missing.length === 0) { setLoadingLexicon(false); return; }
-        const results = await Promise.allSettled(missing.map((k) => api.getStrongsEntry(k).then((e) => [k, e])));
-        if (cancelled) return;
+        const results = await Promise.allSettled(missing.map((k) => api.getStrongsEntry(k, controller.signal).then((e) => [k, e])));
+        if (controller.signal.aborted) return;
         setStrongsCache((prev) => {
           const next = new Map(prev);
           for (const r of results) {
@@ -84,28 +85,18 @@ export default function LinksPane({
         });
       })
       .catch(() => {})
-      .finally(() => { if (!cancelled) setLoadingLexicon(false); });
-    return () => { cancelled = true; };
+      .finally(() => { if (!controller.signal.aborted) setLoadingLexicon(false); });
+    return () => controller.abort();
   }, [focusedReference, defaultBibleModule]);
 
   // ─── Commentaries ───────────────────────────────────────────────────────────
   const [commentaryModules, setCommentaryModules] = useState([]);
   const [expandedMods, setExpandedMods] = useState(new Set());
   const [commentaryData, setCommentaryData] = useState(new Map()); // code → {verses, loading, error}
-  const loadedForRef = useRef(new Map()); // code → reference string when data was fetched
 
   useEffect(() => {
     api.listInstalledModules('COMMENTARY').then(setCommentaryModules).catch(() => {});
   }, []);
-
-  function loadCommentary(code, reference) {
-    if (loadedForRef.current.get(code) === reference) return;
-    loadedForRef.current.set(code, reference);
-    setCommentaryData((prev) => new Map(prev).set(code, { verses: [], loading: true, error: null }));
-    api.getPassage(code, reference)
-      .then((res) => setCommentaryData((prev) => new Map(prev).set(code, { verses: res.verses || [], loading: false, error: null })))
-      .catch((e) => setCommentaryData((prev) => new Map(prev).set(code, { verses: [], loading: false, error: e.message })));
-  }
 
   function toggleCommentary(code) {
     setExpandedMods((prev) => {
@@ -115,30 +106,41 @@ export default function LinksPane({
     });
   }
 
-  // Probe every module when the reference changes so we know which ones have
-  // content before the user tries to expand them. The loadedForRef guard makes
-  // this a no-op for anything already fetched for this reference.
   useEffect(() => {
-    if (!focusedReference || commentaryModules.length === 0) return;
-    for (const mod of commentaryModules) {
-      loadCommentary(mod.name, focusedReference);
+    setCommentaryData(new Map());
+    if (!focusedReference || !sections.commentaries) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    for (const { name } of commentaryModules) {
+      function update(verses, error) {
+        if (!signal.aborted) setCommentaryData(prev => new Map(prev).set(name, { verses, error }));
+      }
+      api.getCommentary(name, focusedReference, signal, refreshNonce)
+        .then(res => update(res.verses || [], null), err => update([], err.message));
     }
-  }, [focusedReference, commentaryModules]);
+    return () => controller.abort();
+  }, [focusedReference, commentaryModules, sections.commentaries, refreshNonce]);
 
   // Only surface modules that either are still loading or have actual content —
   // silently drop anything that came back empty.
   const visibleCommentaries = commentaryModules.filter((mod) => {
     const data = commentaryData.get(mod.name);
-    return !data || data.loading || data.verses.length > 0;
+    return !data || data.verses.length > 0;
   });
 
   // ─── Notes ──────────────────────────────────────────────────────────────────
   const [notes, setNotes] = useState([]);
 
+  const version = useSyncExternalStore(subscribeToNoteChanges, getNoteVersion);
+  const chapter = toChapterRef(focusedReference);
   useEffect(() => {
-    if (!isLoggedIn || !focusedReference) return;
-    api.listNotes({ reference: toChapterRef(focusedReference) }).then(setNotes).catch(() => {});
-  }, [focusedReference, isLoggedIn]);
+    setNotes([]);
+    if (!isLoggedIn || !chapter) return;
+    const controller = new AbortController();
+    api.listNotes({ reference: chapter, signal: controller.signal })
+      .then(rows => { if (!controller.signal.aborted) setNotes(rows); }).catch(() => {});
+    return () => controller.abort();
+  }, [chapter, isLoggedIn, version]);
 
   // ─── Commentary content click handler ───────────────────────────────────────
   function handleCommentaryClick(e) {
@@ -231,9 +233,9 @@ export default function LinksPane({
                 </button>
                 {isExpanded && (
                   <div className="bg-page/40 px-4 pb-3 pt-1" onClick={handleCommentaryClick}>
-                    {data?.loading && <p className="text-xs text-pageMuted">Loading…</p>}
+                    {!data && <p className="text-xs text-pageMuted">Loading…</p>}
                     {data?.error && <p className="text-xs text-red-500">{data.error}</p>}
-                    {data && !data.loading && !data.error && data.verses.length === 0 && (
+                    {data && !data.error && data.verses.length === 0 && (
                       <p className="text-xs italic text-pageMuted">No entry for this passage.</p>
                     )}
                     {data?.verses?.map((v, i) => (

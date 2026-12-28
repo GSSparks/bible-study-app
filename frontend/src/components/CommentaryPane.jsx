@@ -38,12 +38,12 @@ function NotePreviewCard({ reference, rect, noteVersion, onOpen, onMouseEnter, o
   const [notes, setNotes] = useState(null);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     setNotes(null);
-    api.getScriptureNotes(reference)
-      .then((entries) => { if (active) setNotes(entries); })
-      .catch(() => { if (active) setNotes([]); });
-    return () => { active = false; };
+    api.getScriptureNotes(reference, { details: true, signal: controller.signal })
+      .then((entries) => { if (!controller.signal.aborted) setNotes(entries); })
+      .catch(() => { if (!controller.signal.aborted) setNotes([]); });
+    return () => controller.abort();
   }, [reference, noteVersion]);
 
   const spaceBelow = window.innerHeight - rect.bottom;
@@ -131,44 +131,49 @@ export default function CommentaryPane({
   const noteHoverTimer = useRef(null);
   const [highlightMap, setHighlightMap] = useState(new Map());
   const [verseNotes, setVerseNotes] = useState(null);
-  const { countNotes, noteVersion } = useScriptureNotes(verses, isLoggedIn);
+  const { countNotes, noteVersion } = useScriptureNotes(verses, isLoggedIn && Boolean(reference));
   const [phraseSelection, setPhraseSelection] = useState(null); // { text, x, y, verseRef, verseIndices }
   const [verseNoteRef, setVerseNoteRef] = useState(null); // { reference, x, y, initialQuote? }
   const verseRefs = useRef(new Map()); // verseKey → DOM element
 
   useEffect(() => {
-    if (!module || !reference) return;
-    let cancelled = false;
+    if (!module || !reference) {
+      setLoading(false);
+      setVerses([]);
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoading(true);
     setError(null);
     setVerses([]);
     setHighlightMap(new Map());
 
     api
-      .getPassage(module, reference)
+      .getCommentary(module, reference, signal, refreshNonce)
       .then(async (res) => {
-        if (cancelled) return;
+        if (signal.aborted) return;
         const loadedVerses = res.verses || [];
         setVerses(loadedVerses);
         if (loadedVerses.length === 0) return;
         const v0 = loadedVerses[0];
         const prefix = `${v0.bibleBookShortTitle} ${v0.chapter}:`;
         try {
-          const hls = await api.listHighlights({ prefix });
-          if (cancelled) return;
+          const hls = await api.listHighlights({ prefix, signal });
+          if (signal.aborted) return;
           const hMap = new Map();
           for (const h of hls) hMap.set(h.reference, { id: h.id, color: h.color });
           setHighlightMap(hMap);
         } catch {} // non-fatal
       })
       .catch((err) => {
-        if (!cancelled) {
+        if (!signal.aborted) {
           if (err.status === 400 || err.status === 404) setVerses([]);
           else setError(err.message);
         }
       })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, [module, reference, refreshNonce]);
 
   const phraseHasHighlight = useMemo(() => {

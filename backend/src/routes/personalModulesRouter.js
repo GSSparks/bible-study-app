@@ -3,6 +3,7 @@ import multer from 'multer';
 import {
   savePersonalEntry,
   getPersonalCommentaryEntry,
+  listMatchingPersonalCommentary,
   upsertPersonalCommentaryEntry,
   listPersonalCommentaryEntryRefs,
   listAllPersonalCommentaryEntries,
@@ -85,6 +86,17 @@ personalModulesRouter.get('/commentary-refs', async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+// Read-only lookup includes overlapping passages.
+personalModulesRouter.get('/commentary-matches', async (req, res, next) => {
+  try {
+    const reference = req.query.reference;
+    if (typeof reference !== 'string' || !reference.trim() || reference.length > 200)
+      return res.status(400).json({ error: 'Valid reference required' });
+    res.set('Cache-Control', 'no-store');
+    res.json(await listMatchingPersonalCommentary(reference, req.user.id));
+  } catch (err) { next(err); }
 });
 
 // GET /api/personal-modules/commentary-entry?reference=John 3:16

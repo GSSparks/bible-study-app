@@ -31,7 +31,7 @@ describe('Scripture note indicators', () => {
           <ReaderPane module="BSB" reference="John 3" isLoggedIn interlinearMode />
         </BibleReadingLayoutContext.Provider>,
       );
-      await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url.startsWith('/api/notes/scripture?'))).toHaveLength(2));
+      await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url.startsWith('/api/notes/scripture?'))).toHaveLength(1));
       expect(screen.queryByRole('button', { name: /view .*note/ })).toBeNull();
       const slots = [...container.querySelectorAll('.bible-verse-note-slot')];
       expect(slots).toHaveLength(layout === 'verse-by-verse' ? 4 : 0);

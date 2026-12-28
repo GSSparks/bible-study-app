@@ -68,6 +68,8 @@ const detectionBcv = new bcv_parser();
 detectionBcv.set_options({
   osis_compaction_strategy: 'bcv',
   book_alone_strategy: 'ignore',
+  // Keep adjacent citations independently addressable in running text.
+  consecutive_combination_strategy: 'separate',
 });
 
 /**

@@ -19,13 +19,13 @@ export default function CrossRefPane({ reference, module, onVerseRefClick, onNav
 
   useEffect(() => {
     if (!tskInstalled || !reference) return;
-    let cancelled = false;
+    const controller = new AbortController();
     setLoading(true);
     setError(null);
 
-    api.getPassage('TSK', reference)
+    api.getCommentary('TSK', reference, controller.signal)
       .then((res) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         const parsed = (res.verses || []).map((v) => {
           const refs = new Set();
           const re1 = /data-ref="([^"]+)"/g;
@@ -45,10 +45,10 @@ export default function CrossRefPane({ reference, module, onVerseRefClick, onNav
         });
         setItems(parsed.filter((p) => p.refs.length > 0));
       })
-      .catch((e) => { if (!cancelled) setError(e.message); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      .catch((e) => { if (!controller.signal.aborted) setError(e.message); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
 
-    return () => { cancelled = true; };
+    return () => controller.abort();
   }, [tskInstalled, reference]);
 
   function scheduleClose() {
