@@ -83,6 +83,27 @@ describe('Auth routes', () => {
   });
 
   describe('GET /api/auth/me', () => {
+    it('keeps a failed account lookup distinct from a signed-out session', async () => {
+      const { default: express } = await import('express');
+      const { authRouter } = await import('../src/routes/auth.js');
+      const unavailable = express();
+      unavailable.use((req, res, next) => {
+        req.session = { userId: 'unresolved' };
+        req.user = null;
+        next();
+      });
+      unavailable.use('/api/auth', authRouter);
+      await createAuthAgent(unavailable).get('/api/auth/me').expect(503).expect('Cache-Control', 'no-store');
+    });
+
+    it('denies a suspended account on session recheck', async () => {
+      const agent = createAuthAgent(app);
+      const { id } = await bootstrapTestAdmin(agent);
+      const { prisma } = await import('../src/db/prisma.js');
+      await prisma.user.update({ where: { id }, data: { suspended: true } });
+      await agent.get('/api/auth/me').expect(403);
+    });
+
     it('returns { user: null } when not logged in', async () => {
       const agent = createAuthAgent(app);
       await bootstrapTestAdmin(agent);

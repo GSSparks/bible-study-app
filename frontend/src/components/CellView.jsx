@@ -3,7 +3,8 @@ import { BookOpen, ScrollText, BookA, GitBranch, Compass, FileText, Search, Stic
 import SearchBar from './SearchBar.jsx';
 import WorkspaceLayout from './WorkspaceLayout.jsx';
 import { api } from '../api/client.js';
-import { useWorkspaceLayout } from '../hooks/useWorkspaceLayout.js';
+import { useReadingSync } from '../hooks/useReadingSync.js';
+import { HISTORY_LIMIT, useWorkspaceLayout } from '../hooks/useWorkspaceLayout.js';
 import { simplifyForTopicalSearch } from '../utils/searchStem.js';
 
 const WINDOW_TOGGLES = [
@@ -18,7 +19,29 @@ const WINDOW_TOGGLES = [
   { type: 'personal_commentary', Icon: PenLine, title: 'My Commentary' },
 ];
 
-export default function CellView({
+export default function CellView(props) {
+  const { auth } = props;
+  if (auth.loading || auth.setupRequired) return null;
+  const storageKey = 'workspace-layout-v2:' + (auth.user ? 'user:' + auth.user.id : 'guest');
+  return <AccountWorkspace key={storageKey} storageKey={storageKey} {...props} />;
+}
+
+function AccountWorkspace(props) {
+  const [modules, setModules] = useState();
+  useEffect(() => {
+    let cancelled = false;
+    api.listInstalledModules('BIBLE')
+      .then(list => { if (!cancelled) setModules(list); })
+      .catch(() => { if (!cancelled) setModules(null); });
+    return () => { cancelled = true; };
+  }, []);
+  if (modules === undefined) return null;
+  const preferred = modules?.find(m => m.name === props.defaultBibleModule) || modules?.[0];
+  return <Workspace {...props} modules={modules} preferred={preferred} />;
+}
+
+function Workspace({
+  storageKey, modules, preferred, visible = true,
   auth,
   onNavigateToLibrary,
   pendingBibleOpen,
@@ -36,25 +59,19 @@ export default function CellView({
   onFocusedReferenceChange,
 }) {
   const searchInputRef = useRef(null);
-  const cellInit = useRef(null);
-  if (cellInit.current === null) {
-    const ref = (() => {
-      try {
-        const raw = localStorage.getItem('cell-reference') || 'John 3:16';
-        // Strip sub-verse notation (e.g. "Acts 6:9:1" → "Acts 6:9") that may
-        // have been stored by older code before SWORD verseNr normalization.
-        return raw.replace(/^(\S+\s+\d+:\d+):\d+$/, '$1');
-      } catch { return 'John 3:16'; }
-    })();
-    const history = (() => { try { const h = JSON.parse(localStorage.getItem('cell-nav-history') || 'null'); return h?.entries?.length ? h : null; } catch { return null; } })();
-    cellInit.current = {
-      reference: ref,
-      navHistory: history ?? { entries: [ref], index: 0 },
-    };
-  }
-
-  const [focusedReference, setFocusedReference] = useState(cellInit.current.reference);
-  const [navHistory, setNavHistory] = useState(cellInit.current.navHistory);
+  const revision = useRef(auth.user?.readingRevision);
+  const resume = !pendingBibleOpen && auth.user?.syncReadingPosition && auth.user.readingReference;
+  const layout = useWorkspaceLayout(storageKey, modules, preferred, visible, resume, revision);
+  const primaryColumn = layout.columns.find(col => col.rows.some(row => row.type === 'bible'));
+  const primary = primaryColumn?.rows.find(row => row.type === 'bible');
+  const firstBibleTab = primary?.tabs.find(tab => tab.id === primary.activeTabId);
+  const readingSync = useReadingSync(auth.user, firstBibleTab, visible, reference => {
+    setPrimaryReference(reference);
+    setFocusedReference(reference);
+  }, revision);
+  const { focusedReference, setFocusedReference, navHistory, setNavHistory } = layout;
+  const [opening, setOpening] = useState(Boolean(pendingBibleOpen));
+  const consumed = useRef(null);
   const [strongsDrawer, setStrongsDrawer] = useState(null);
   const [verseDrawer, setVerseDrawer] = useState(null);
   const [pendingDictKey, setPendingDictKey] = useState(null);
@@ -64,28 +81,6 @@ export default function CellView({
   const [pendingSearch, setPendingSearch] = useState(null);
   const [commentaryRefreshNonce, setCommentaryRefreshNonce] = useState(0);
   const [dictionaryRefreshNonce, setDictionaryRefreshNonce] = useState(0);
-  const layout = useWorkspaceLayout();
-
-  // Auto-set default bible module into empty bible tabs on first load
-  useEffect(() => {
-    if (auth.loading || auth.setupRequired) return;
-    api.listInstalledModules('BIBLE').then((mods) => {
-      if (mods.length === 0) return;
-      const preferred = mods.find((m) => m.name === defaultBibleModule) || mods[0];
-      layout.columns.forEach((col) => {
-        col.rows.forEach((row) => {
-          if (row.type === 'bible') {
-            row.tabs.forEach((tab) => {
-              if (!tab.module) {
-                layout.swapTabModule(col.id, row.id, tab.id, preferred.name, preferred.description || preferred.name);
-              }
-            });
-          }
-        });
-      });
-    }).catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [auth.loading, auth.setupRequired]);
 
   // Auto-set default commentary/dictionary module into empty tabs on first load
   useEffect(() => {
@@ -126,7 +121,9 @@ export default function CellView({
 
   // Handle pendingBibleOpen: reuse an existing tab when possible, open new one otherwise
   useEffect(() => {
-    if (!pendingBibleOpen) return;
+    if (!pendingBibleOpen || consumed.current === pendingBibleOpen) return;
+    consumed.current = pendingBibleOpen;
+    setOpening(false);
     if (pendingBibleOpen.module) {
       openVerseTab(pendingBibleOpen.module, pendingBibleOpen.reference);
     } else {
@@ -136,14 +133,9 @@ export default function CellView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingBibleOpen?.nonce]);
 
-  // Persist navigation state and broadcast reference to other panels
   useEffect(() => {
-    try {
-      localStorage.setItem('cell-reference', focusedReference);
-      localStorage.setItem('cell-nav-history', JSON.stringify(navHistory));
-    } catch {}
-    onFocusedReferenceChange?.(focusedReference);
-  }, [focusedReference, navHistory]);
+    if (!opening) onFocusedReferenceChange?.(focusedReference);
+  }, [opening, focusedReference, onFocusedReferenceChange]);
 
   // Find or create a Passage Guide pane, then set the pending request
   function routeToAiChat(request) {
@@ -181,6 +173,7 @@ export default function CellView({
   // Keyboard shortcuts for Cell navigation. None of these keys conflict with
   // native browser actions: / is safe, ArrowLeft/Right are safe when not in an input.
   useEffect(() => {
+    if (!visible) return;
     function onKey(e) {
       const active = document.activeElement;
       const inInput = active?.tagName === 'INPUT' || active?.tagName === 'TEXTAREA' || active?.isContentEditable;
@@ -212,59 +205,34 @@ export default function CellView({
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [focusedReference]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visible, focusedReference, layout.columns]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function navigateFocus(reference) {
-    if (reference === focusedReference) return;
+  function setPrimaryReference(reference) {
+    if (primary?.activeTabId) layout.setBibleTabReference(primaryColumn.id, primary.id, primary.activeTabId, reference);
+  }
+
+  function commitFocus(reference, paneId = primary?.id) {
+    if (primary?.activeTabId && paneId === primary.id) readingSync?.current?.record(reference);
     setFocusedReference(reference);
-    // Sync primary Bible pane's active tab so search bar and deep links keep it in step
-    for (const col of layout.columns) {
-      for (const row of col.rows) {
-        if (row.type === 'bible' && row.activeTabId) {
-          layout.setBibleTabReference(col.id, row.id, row.activeTabId, reference);
-          break;
-        }
-      }
-    }
-    try { localStorage.setItem('cell-last-reference', reference); } catch {}
-    setNavHistory((prev) => {
-      const truncated = prev.entries.slice(0, prev.index + 1);
-      return { entries: [...truncated, reference], index: truncated.length };
+    setNavHistory(prev => {
+      if (prev.entries[prev.index] === reference) return prev;
+      const entries = [...prev.entries.slice(0, prev.index + 1), reference].slice(-HISTORY_LIMIT);
+      return { entries, index: entries.length - 1 };
     });
   }
 
-  // Sync focusedReference when switching Bible tabs without touching any tab's
-  // stored reference or adding to nav history (tab switches aren't navigation events).
-  function syncFocusedReference(reference) {
-    if (reference === focusedReference) return;
-    setFocusedReference(reference);
-    try { localStorage.setItem('cell-last-reference', reference); } catch {}
+  function navigateFocus(reference) {
+    setPrimaryReference(reference);
+    commitFocus(reference);
   }
 
-  function goBack() {
-    if (navHistory.index <= 0) return;
-    const newIndex = navHistory.index - 1;
-    const ref = navHistory.entries[newIndex];
+  function goToHistory(index) {
+    const ref = navHistory.entries[index];
+    if (!ref) return;
+    setPrimaryReference(ref);
     setFocusedReference(ref);
-    setNavHistory({ ...navHistory, index: newIndex });
-    for (const col of layout.columns) {
-      for (const row of col.rows) {
-        if (row.type === 'bible' && row.activeTabId) { layout.setBibleTabReference(col.id, row.id, row.activeTabId, ref); break; }
-      }
-    }
-  }
-
-  function goForward() {
-    if (navHistory.index >= navHistory.entries.length - 1) return;
-    const newIndex = navHistory.index + 1;
-    const ref = navHistory.entries[newIndex];
-    setFocusedReference(ref);
-    setNavHistory({ ...navHistory, index: newIndex });
-    for (const col of layout.columns) {
-      for (const row of col.rows) {
-        if (row.type === 'bible' && row.activeTabId) { layout.setBibleTabReference(col.id, row.id, row.activeTabId, ref); break; }
-      }
-    }
+    readingSync?.current?.record(ref);
+    setNavHistory({ ...navHistory, index });
   }
 
   function handleAskAboutPassage(module, reference) {
@@ -288,18 +256,6 @@ export default function CellView({
       return m ? `${m[1].trim().toLowerCase()} ${m[2]}` : null;
     }
 
-    // Update focused reference + nav history without touching any tab's stored reference.
-    // navigateFocus() also calls setBibleTabReference on the current activeTabId which
-    // is stale during this function — that overwrites the wrong tab's position.
-    function commitFocus(ref) {
-      setFocusedReference(ref);
-      setNavHistory((prev) => {
-        const truncated = prev.entries.slice(0, prev.index + 1);
-        return { entries: [...truncated, ref], index: truncated.length };
-      });
-      try { localStorage.setItem('cell-last-reference', ref); } catch {}
-    }
-
     const targetBC = bookChapterOf(reference);
 
     if (targetBC) {
@@ -311,7 +267,7 @@ export default function CellView({
             if (bookChapterOf(tabRef) === targetBC) {
               layout.setActiveTab(col.id, row.id, tab.id);
               layout.setBibleTabReference(col.id, row.id, tab.id, reference);
-              commitFocus(reference);
+              commitFocus(reference, row.id);
               return;
             }
           }
@@ -321,26 +277,11 @@ export default function CellView({
 
     // No matching tab — open a new one, seeding it with the target reference
     // so only the new tab starts there; existing tabs keep their own positions.
-    const firstBibleCol = layout.columns.find((c) => c.rows.some((r) => r.type === 'bible'));
-    const firstBibleRow = firstBibleCol?.rows.find((r) => r.type === 'bible');
-    const module = defaultBibleModule || firstBibleRow?.tabs[0]?.module || '';
-    if (firstBibleCol && firstBibleRow && module) {
-      // Pin any tab with reference=null to the current focusedReference before we
-      // change it. Tabs with no explicit reference fall back to focusedReference for
-      // display, so changing focusedReference would silently move them to the new passage.
-      for (const col of layout.columns) {
-        for (const row of col.rows) {
-          if (row.type !== 'bible') continue;
-          for (const tab of row.tabs) {
-            if (!tab.reference) {
-              layout.setBibleTabReference(col.id, row.id, tab.id, focusedReference);
-            }
-          }
-        }
-      }
+    const module = preferred?.name || primary?.tabs[0]?.module || '';
+    if (primaryColumn && primary && module) {
       const allTabs = layout.columns.flatMap((col) => col.rows.flatMap((row) => row.tabs));
       const title = allTabs.find((t) => t.module === module)?.title || module;
-      layout.addTab(firstBibleCol.id, firstBibleRow.id, module, title, reference);
+      layout.addTab(primaryColumn.id, primary.id, module, title, reference);
       commitFocus(reference);
     } else {
       navigateFocus(reference);
@@ -349,14 +290,12 @@ export default function CellView({
 
   function openVerseTab(module, osisRef) {
     setVerseDrawer(null);
-    const firstBibleCol = layout.columns.find((c) => c.rows.some((r) => r.type === 'bible'));
-    const firstBibleRow = firstBibleCol?.rows.find((r) => r.type === 'bible');
-    if (firstBibleCol && firstBibleRow) {
+    if (primaryColumn && primary) {
       const allTabs = layout.columns.flatMap((col) => col.rows.flatMap((row) => row.tabs));
       const title = allTabs.find((t) => t.module === module)?.title || module;
-      layout.addTab(firstBibleCol.id, firstBibleRow.id, module, title, osisRef);
+      layout.addTab(primaryColumn.id, primary.id, module, title, osisRef);
     }
-    navigateFocus(osisRef);
+    commitFocus(osisRef);
   }
 
   function openStrongsInDictionary(strongsKey, preferredModuleCode = null) {
@@ -457,16 +396,6 @@ export default function CellView({
     }
   }
 
-  // Active Bible module comes from the first bible tab found across all columns
-  const firstBibleTab = (() => {
-    for (const col of layout.columns) {
-      for (const row of col.rows) {
-        if (row.type === 'bible' && row.tabs.length > 0) return row.tabs[0];
-      }
-    }
-    return null;
-  })();
-
   const shared = {
     focusedReference,
     onNavigate: navigateFocus,
@@ -490,7 +419,10 @@ export default function CellView({
     setVerseDrawer,
     openVerseTab,
     openExternalRef,
-    syncFocusedReference,
+    visible,
+    commitFocus,
+    readingSync,
+    syncFocusedReference: setFocusedReference,
     commentaryRefreshNonce,
     dictionaryRefreshNonce,
     onPersonalCommentarySaved: () => setCommentaryRefreshNonce((n) => n + 1),
@@ -504,7 +436,7 @@ export default function CellView({
         {/* History back/forward */}
         <div className="flex shrink-0 gap-1">
           <button
-            onClick={goBack}
+            onClick={() => goToHistory(navHistory.index - 1)}
             disabled={navHistory.index <= 0}
             className="rounded border border-rule px-2 py-1.5 text-xs text-muted hover:border-brass hover:text-parchment disabled:opacity-30 disabled:hover:border-rule disabled:hover:text-muted"
             title="Back"
@@ -512,7 +444,7 @@ export default function CellView({
             ‹
           </button>
           <button
-            onClick={goForward}
+            onClick={() => goToHistory(navHistory.index + 1)}
             disabled={navHistory.index >= navHistory.entries.length - 1}
             className="rounded border border-rule px-2 py-1.5 text-xs text-muted hover:border-brass hover:text-parchment disabled:opacity-30 disabled:hover:border-rule disabled:hover:text-muted"
             title="Forward"
@@ -550,10 +482,10 @@ export default function CellView({
 
       {/* Workspace */}
       <div className="min-h-0 flex-1 overflow-hidden">
-        <WorkspaceLayout
+        {!opening && <WorkspaceLayout
           {...layout}
           shared={shared}
-        />
+        />}
       </div>
     </div>
   );

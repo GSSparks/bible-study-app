@@ -119,6 +119,10 @@ model User {
   aiEnabled      Boolean   @default(true)
   aiOptOut       Boolean   @default(false)
   readingLineSpacing String @default("normal")
+  syncReadingPosition Boolean @default(false)
+  readingReference    String?
+  readingRevision     Int @default(0)
+  readingUpdatedAt    DateTime?
   readingTextSize Int       @default(100)
   createdAt      DateTime  @default(now())
   lastLoginAt    DateTime?

@@ -85,7 +85,7 @@ export async function bootstrapAdmin({ username, password }) {
       await tx.appSetting.create({ data: { key: 'bootstrap_completed', value: 'true' } });
       return tx.user.create({
         data: { username: username.trim(), passwordHash, role: 'admin' },
-        select: { id: true, username: true, role: true, createdAt: true, readingLineSpacing: true, bibleReadingLayout: true },
+        select: { id: true, username: true, role: true, createdAt: true, readingLineSpacing: true, syncReadingPosition: true, bibleReadingLayout: true },
       });
     });
   } catch (err) {
@@ -202,13 +202,18 @@ export async function verifyLogin({ username, password }) {
   }
 
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-  return { id: user.id, username: user.username, role: user.role, readingTextSize: user.readingTextSize, readingLineSpacing: user.readingLineSpacing, bibleReadingLayout: user.bibleReadingLayout };
+  return {
+    id: user.id, username: user.username, role: user.role,
+    readingTextSize: user.readingTextSize, readingLineSpacing: user.readingLineSpacing,
+    bibleReadingLayout: user.bibleReadingLayout, syncReadingPosition: user.syncReadingPosition,
+    ...(user.syncReadingPosition && { readingReference: user.readingReference, readingRevision: user.readingRevision }),
+  };
 }
 
 const MAX_DISPLAY_NAME_LENGTH = 50;
 const MAX_BIO_LENGTH = 1000;
 
-export async function updateProfile({ userId, displayName, bio, aiOptOut, readingTextSize, readingLineSpacing, bibleReadingLayout }) {
+export async function updateProfile({ userId, displayName, bio, aiOptOut, readingTextSize, readingLineSpacing, syncReadingPosition, bibleReadingLayout }) {
   const data = {};
   if (displayName !== undefined) {
     const trimmed = displayName?.trim() || null;
@@ -231,6 +236,14 @@ export async function updateProfile({ userId, displayName, bio, aiOptOut, readin
       throw err;
     }
     data.bio = bio?.trim() || null;
+  }
+  if (syncReadingPosition !== undefined) {
+    if (typeof syncReadingPosition !== 'boolean') {
+      throw Object.assign(new Error('Invalid reading position preference.'), { status: 400 });
+    }
+    data.syncReadingPosition = syncReadingPosition;
+    // Invalidate requests from an earlier opt-in, even after re-enabling.
+    data.readingRevision = { increment: 1 };
   }
   if (readingLineSpacing !== undefined) {
     if (!['compact', 'normal', 'relaxed', 'spacious'].includes(readingLineSpacing)) {
@@ -262,7 +275,7 @@ export async function updateProfile({ userId, displayName, bio, aiOptOut, readin
   return prisma.user.update({
     where: { id: userId },
     data,
-    select: { id: true, username: true, role: true, displayName: true, bio: true, aiOptOut: true, readingTextSize: true, readingLineSpacing: true, bibleReadingLayout: true },
+    select: { id: true, username: true, role: true, displayName: true, bio: true, aiOptOut: true, readingTextSize: true, readingLineSpacing: true, syncReadingPosition: true, bibleReadingLayout: true },
   });
 }
 

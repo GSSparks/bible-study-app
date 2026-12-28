@@ -61,7 +61,8 @@ export function useAuth() {
   async function saveReadingPreference(field, value) {
     const { user: updated } = await api.updateMyProfile({ [field]: value });
     setUser(current => current?.id === updated.id
-      ? { ...current, [field]: updated[field] }
+      ? { ...current, [field]: updated[field],
+          ...(field === 'syncReadingPosition' && { readingRevision: undefined, readingReference: undefined }) }
       : current);
   }
 

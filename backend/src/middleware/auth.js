@@ -13,7 +13,12 @@ export async function attachUser(req, res, next) {
     try {
       const user = await prisma.user.findUnique({
         where: { id: req.session.userId },
-        select: { id: true, username: true, role: true, suspended: true, aiEnabled: true, aiOptOut: true, readingTextSize: true, readingLineSpacing: true, bibleReadingLayout: true, displayName: true, bio: true, avatarUrl: true, bannerUrl: true },
+        select: {
+          // Include the initial anchor only in the signed-in profile request.
+          ...(req.path === '/api/auth/me' && req.method === 'GET' && {
+            readingReference: true, readingRevision: true,
+          }),
+          id: true, username: true, role: true, suspended: true, aiEnabled: true, aiOptOut: true, readingTextSize: true, readingLineSpacing: true, syncReadingPosition: true, bibleReadingLayout: true, displayName: true, bio: true, avatarUrl: true, bannerUrl: true },
       });
       req.user = user || null;
       if (!user) {

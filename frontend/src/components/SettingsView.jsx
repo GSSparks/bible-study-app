@@ -3,7 +3,7 @@ import { api } from '../api/client.js';
 import Avatar from './Avatar.jsx';
 
 const MAX_BIO_LENGTH = 1000;
-export default function SettingsView({ user, onUserUpdate, onSaveBibleReadingLayout, onSaveReadingLineSpacing, onSaveReadingTextSize, onOpenChangePassword, defaultBibleModule, onSetDefaultBibleModule, defaultCommentaryModule, onSetDefaultCommentaryModule, defaultDictionaryModule, onSetDefaultDictionaryModule }) {
+export default function SettingsView({ user, onUserUpdate, onSaveBibleReadingLayout, onSaveReadingLineSpacing, onSaveReadingSync, onSaveReadingTextSize, onOpenChangePassword, defaultBibleModule, onSetDefaultBibleModule, defaultCommentaryModule, onSetDefaultCommentaryModule, defaultDictionaryModule, onSetDefaultDictionaryModule }) {
   const username = user?.username ?? '';
 
   // --- Profile (display name, bio, avatar) ---
@@ -413,6 +413,18 @@ export default function SettingsView({ user, onUserUpdate, onSaveBibleReadingLay
             <option value="normal">Normal (default)</option>
             <option value="relaxed">Relaxed</option>
             <option value="spacious">Spacious</option>
+          </ReadingSelect>
+          <ReadingSelect
+            id="reading-position" label="Reading Position"
+            key={`position-${user?.id}`}
+            saved={user?.syncReadingPosition ? 'sync' : 'local'}
+            description={user?.syncReadingPosition
+              ? 'Resume where you last stopped reading on any device.'
+              : 'Each device resumes its own previous reading position.'}
+            onSave={value => onSaveReadingSync(value === 'sync')}
+          >
+            <option value="local">Remember separately on each device</option>
+            <option value="sync">Synchronize across devices</option>
           </ReadingSelect>
           <ReadingTextSize key={user?.id} savedSize={user?.readingTextSize ?? 100} onSave={onSaveReadingTextSize} />
         </div>
