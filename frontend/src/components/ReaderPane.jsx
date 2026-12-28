@@ -690,11 +690,18 @@ export default function ReaderPane({
     function suspend(event) {
       if (event.type === 'visibilitychange' && !document.hidden) return;
       if (!noScroll || (!pendingSync.current && !raf)) return;
-      flushSync(() => {
-        if (raf) evaluate();
-        if (pendingSync.current) syncVerse(pendingSync.current);
-        pendingSync.current = null;
-      });
+      let started = false;
+      try {
+        flushSync(() => {
+          started = true;
+          if (raf) evaluate();
+          if (pendingSync.current) syncVerse(pendingSync.current);
+          pendingSync.current = null;
+        });
+      } catch (error) {
+        // Keep the previous snapshot if React refused the flush. Surface reader errors.
+        if (started) throw error;
+      }
     }
     document.addEventListener('visibilitychange', suspend, true);
     window.addEventListener('pagehide', suspend, true);
@@ -710,12 +717,12 @@ export default function ReaderPane({
       touchScrolling.current = false;
       document.removeEventListener('visibilitychange', suspend, true);
       window.removeEventListener('pagehide', suspend, true);
-      for (const type of inputs) container.removeEventListener(type, startReading);
-      container.removeEventListener('touchstart', onTouchStart);
-      container.removeEventListener('touchend', onTouchEnd);
-      container.removeEventListener('touchcancel', onTouchEnd);
-      container.removeEventListener('scroll', onScroll);
-      container.removeEventListener('wheel', onWheel);
+      for (const type of inputs) container.removeEventListener(type, startReading, { passive: true });
+      container.removeEventListener('touchstart', onTouchStart, { passive: true });
+      container.removeEventListener('touchend', onTouchEnd, { passive: true });
+      container.removeEventListener('touchcancel', onTouchEnd, { passive: true });
+      container.removeEventListener('scroll', onScroll, { passive: true });
+      container.removeEventListener('wheel', onWheel, { passive: false });
       if (raf) cancelAnimationFrame(raf);
     };
   }, [focusMode, secondary, scrollRoot, noScroll, readingSync]);
@@ -839,7 +846,7 @@ export default function ReaderPane({
     container.addEventListener('scroll', trackOffset, { passive: true });
     return () => {
       observer.disconnect();
-      container.removeEventListener('scroll', trackOffset);
+      container.removeEventListener('scroll', trackOffset, { passive: true });
       checkReflowRef.current = null;
       reflowScrollTop.current = null;
     };

@@ -1,8 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import * as ReactDOM from 'react-dom';
 import { api } from '../api/client.js';
 import { BibleReadingLayoutContext } from '../contexts/BibleReadingLayoutContext.js';
 import ReaderPane from '../components/ReaderPane.jsx';
+
+vi.mock('react-dom', async importOriginal => ({ ...await importOriginal() }));
 
 describe('Scripture note indicators', () => {
   it.each(['paragraph', 'verse-by-verse'])('opens verse notes and updates two translations in %s mode without refetching', async (layout) => {
@@ -104,6 +107,15 @@ describe('Bible reading layout', () => {
       fireEvent.touchStart(port);
       port.scrollTop = 40;
       fireEvent.scroll(port);
+      // A refused flush must leave the saved verse alone and allow pagehide to retry.
+      const flush = vi.spyOn(ReactDOM, 'flushSync').mockImplementationOnce(() => {
+        throw new Error('flushSync was called from inside a lifecycle method');
+      });
+      vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      fireEvent(document, new Event('visibilitychange'));
+      expect(flush).toHaveBeenCalledOnce();
+      expect(publish).not.toHaveBeenCalled();
+
       fireEvent(window, new Event('pagehide'));
       expect(publish).toHaveBeenCalledWith('Rom 8:28');
     } finally {
