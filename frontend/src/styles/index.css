@@ -53,6 +53,33 @@
   --color-verdigris: 110 85 55;
 }
 
+/* Vesper Dusk — Vesper with a deeper parchment reading surface */
+[data-theme="vesper-dusk"] {
+  --color-ink: 20 13 7;
+  --color-panel: 30 20 12;
+  --color-rule: 50 37 24;
+  --color-parchment: 247 243 236;
+  --color-muted: 155 144 125;
+  --color-brass: 212 157 60;
+  --color-verdigris: 110 85 55;
+  --color-page: 225 218 199;
+  --color-page-text: 43 38 32;
+  --color-page-muted: 107 97 82;
+  --color-page-accent: 150 114 28;
+  --color-page-border: 207 195 163;
+}
+
+/* Keep small links legible on the dark panel and numbers on parchment. */
+[data-theme="vesper-dusk"] .reading-plan-passage {
+  color: theme('colors.brass');
+}
+[data-theme="vesper-dusk"] [data-verse-number] {
+  color: theme('colors.verdigris');
+}
+[data-theme="vesper-dusk"] [data-verse-number]:hover {
+  color: theme('colors.pageText');
+}
+
 /* Aegean — deep ocean & teal */
 [data-theme="aegean"] {
   --color-ink:         8 20 36;

@@ -85,7 +85,7 @@ export async function getTheme() {
 }
 
 export async function setTheme(theme) {
-  const BUILT_IN = new Set(['ember', 'vesper', 'aegean', 'codex', 'gruvbox']);
+  const BUILT_IN = new Set(['ember', 'vesper', 'vesper-dusk', 'aegean', 'codex', 'gruvbox']);
   if (theme && !BUILT_IN.has(theme)) {
     const custom = await getCustomThemes();
     if (!custom.some((t) => t.id === theme)) {
@@ -147,7 +147,7 @@ export async function saveCustomTheme(theme) {
   if (!/^[a-z0-9-]+$/.test(theme.id)) {
     const err = new Error('Theme id must be lowercase letters, numbers, and hyphens only.'); err.status = 400; throw err;
   }
-  const RESERVED = new Set(['classic', 'ember', 'vesper', 'aegean', 'codex', 'gruvbox']);
+  const RESERVED = new Set(['classic', 'ember', 'vesper', 'vesper-dusk', 'aegean', 'codex', 'gruvbox']);
   if (RESERVED.has(theme.id)) {
     const err = new Error(`"${theme.id}" is a reserved built-in theme id.`); err.status = 400; throw err;
   }
