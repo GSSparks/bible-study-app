@@ -18,6 +18,10 @@ vi.mock('node-sword-interface', () => ({
   default: class {
     constructor(home) {
       this.home = home;
+      this.refreshLocalModules();
+    }
+    refreshLocalModules() {
+      const { home } = this;
       this.repoNames = [];
       this.modules = {};
       const directory = path.join(home, process.platform === 'win32' ? 'sword' : '.sword', 'InstallMgr');
@@ -139,12 +143,14 @@ describe('SWORD catalog refresh', () => {
       };
     });
     const sword = swordServiceWithDownload(download);
+    const binding = sword.sword;
     const refreshing = sword.refreshCatalog();
     expect(sword.refreshCatalog()).toBe(refreshing);
     expect(await sword.listAvailableModules('CrossWire')).toEqual([{ name: 'OldBible' }]);
     expect(sword.listInstalledModules()).toEqual([{ name: 'InstalledKJV' }]);
     release();
     expect(await refreshing).toBe(baseTime + CATALOG_RETRY_MS);
+    expect(sword.sword).toBe(binding);
     expect(await sword.listAvailableModules('CrossWire')).toEqual([{ name: 'NewBible' }]);
     expect(await sword.listAvailableModules('Other')).toEqual([{ name: 'KeepBible' }]);
     expect(await sword.listAvailableModules('New repository')).toEqual([{ name: 'DiscoveredBible' }]);
@@ -154,6 +160,25 @@ describe('SWORD catalog refresh', () => {
     expect(state.lastSuccessfulRefresh).toEqual({ CrossWire: baseTime, Other: 42, 'New repository': baseTime });
     expect(state.pendingSources).toEqual(['Other']);
     expect(state.nextFullRefreshAt).toBe(baseTime + CATALOG_INTERVAL_MS);
+  });
+
+  it('waits for an active search before reloading the same binding in place', async () => {
+    let publish;
+    const service = new SwordService((_, commit) => { publish = commit; });
+    const binding = service.sword;
+    const reload = vi.spyOn(binding, 'refreshLocalModules');
+    let finish;
+    binding.getModuleSearchResults = vi.fn(() => new Promise(resolve => { finish = resolve; }));
+    const search = service.search('InstalledKJV', 'faith');
+    await vi.waitFor(() => expect(binding.getModuleSearchResults).toHaveBeenCalledOnce());
+    const replace = vi.fn(apply => apply());
+    const pending = publish(replace);
+    expect(replace).not.toHaveBeenCalled();
+    finish([]);
+    await Promise.all([search, pending]);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(service.sword).toBe(binding);
+    expect(service.listInstalledModules()).toEqual([{ name: 'InstalledKJV' }]);
   });
 
   it('keeps the last usable index after a complete outage and persists the retry delay', async () => {
