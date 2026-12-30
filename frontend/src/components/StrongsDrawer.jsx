@@ -323,7 +323,7 @@ export default function StrongsDrawer({
                   {onOpenInDictionary && hasSword && (
                     <ActionChip
                       icon={<BookOpen size={11} />}
-                      label="Dictionary"
+                      label="Open in Dictionary"
                       onClick={() => onOpenInDictionary(key)}
                     />
                   )}

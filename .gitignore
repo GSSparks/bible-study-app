@@ -11,3 +11,4 @@ library-export.json
 platform/
 # Source PDFs for digitization pipeline (large binaries, not source code)
 digitization/sources/*.pdf
+.dictionary-index/

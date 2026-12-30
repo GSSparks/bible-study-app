@@ -7,6 +7,17 @@ const TRAILING_FILLER = [
   /\s+\([\w\s,]+\)$/,
 ];
 
+// Dictionary tabs keep the author's possessive and distinguishing subject.
+// Let the button's width handle any remaining overflow in the current font.
+export function dictionaryTabTitle(title) {
+  const label = title?.trim().replace(/\s+/g, ' ');
+  if (!label || label.length <= 22) return label;
+  return label
+    .replace(/(expository) dictionary of (?:the )?new testament words$/i, '$1')
+    .replace(/(greek|hebrew) bible dictionary$/i, '$1')
+    .replace(/ (?:dictionary|lexicon)$/i, '');
+}
+
 /**
  * Shorten a module display title to fit in a tab label.
  * Rules applied in order until the result fits within maxLen:

@@ -1,31 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import DOMPurify from 'dompurify';
 import { Bookmark, ChevronDown, List, X } from 'lucide-react';
 import { api } from '../api/client.js';
 import SelectableNoteRegion from './SelectableNoteRegion.jsx';
 import { injectTocLinks } from '../utils/dictHtml.js';
 import FootnotePopup from './FootnotePopup.jsx';
 
-// Maps base Greek letters (after NFD + diacritic stripping) to Latin equivalents.
-const GREEK_LATIN = {
-  'α':'a',  'β':'b',  'γ':'g',  'δ':'d',  'ε':'e',
-  'ζ':'z',  'η':'e',  'θ':'th', 'ι':'i',  'κ':'k',
-  'λ':'l',  'μ':'m',  'ν':'n',  'ξ':'x',  'ο':'o',
-  'π':'p',  'ρ':'r',  'σ':'s',  'ς':'s',  'τ':'t',
-  'υ':'y',  'φ':'ph', 'χ':'ch', 'ψ':'ps', 'ω':'o',
-  'Α':'a',  'Β':'b',  'Γ':'g',  'Δ':'d',  'Ε':'e',
-  'Ζ':'z',  'Η':'e',  'Θ':'th', 'Ι':'i',  'Κ':'k',
-  'Λ':'l',  'Μ':'m',  'Ν':'n',  'Ξ':'x',  'Ο':'o',
-  'Π':'p',  'Ρ':'r',  'Σ':'s',  'Τ':'t',  'Υ':'y',
-  'Φ':'ph', 'Χ':'ch', 'Ψ':'ps', 'Ω':'o',
-};
-
-// Converts a Greek string to a Latin approximation for fuzzy search.
-// Strips diacritics via NFD decomposition then maps base Greek codepoints.
-function transliterateGreek(str) {
-  return str
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .split('').map((ch) => GREEK_LATIN[ch] ?? ch).join('');
+function sanitize(html) {
+  return DOMPurify.sanitize(html, {
+    USE_PROFILES: { html: true }, FORBID_TAGS: ['style'], FORBID_ATTR: ['style'],
+  });
 }
 
 function extractStrongsData(target) {
@@ -40,12 +24,21 @@ function extractStrongsData(target) {
   return null;
 }
 
-export default function DictionaryPane({ module, focusedReference, onVerseRefClick, onStrongsClick, onOpenInDictionary, initialKey, initialFilter, refreshNonce, isLoggedIn = false }) {
+export default function DictionaryPane({ module, active = true, comparison, focusedReference, onVerseRefClick, onStrongsClick, onOpenInDictionary, initialKey, initialFilter, refreshNonce, isLoggedIn = false }) {
   const [mode, setMode] = useState('probing');
   const [refVerses, setRefVerses] = useState([]);
-  const [keys, setKeys] = useState([]);
+  const [page, setPage] = useState({ results: [] });
+  const [offset, setOffset] = useState(0);
+  const [cursor, setCursor] = useState(0);
+  const listId = useId();
+  const lastRequest = useRef(null);
+  const [missing, setMissing] = useState('');
+  const [searchError, setSearchError] = useState(false);
   const [filter, setFilter] = useState('');
-  const [selectedKey, setSelectedKey] = useState(null);
+  const [selection, setSelection] = useState(null);
+  const selectedKey = selection?.module === module ? selection.key : null;
+  const setSelectedKey = key => setSelection(key ? { module, key } : null);
+  const resolving = useRef(null);
   const [entryHtml, setEntryHtml] = useState('');
   const [loadingKeys, setLoadingKeys] = useState(false);
   const [loadingEntry, setLoadingEntry] = useState(false);
@@ -61,8 +54,11 @@ export default function DictionaryPane({ module, focusedReference, onVerseRefCli
   const bookmarkedSet = useMemo(() => new Set(bookmarks.map((b) => b.reference)), [bookmarks]);
 
   useEffect(() => {
+    setBookmarks([]);
     if (!isLoggedIn || !module) return;
-    api.listBookmarks({ module }).then(setBookmarks).catch(() => {});
+    let live = true;
+    api.listBookmarks({ module }).then(rows => { if (live) setBookmarks(rows); }).catch(() => {});
+    return () => { live = false; };
   }, [module, refreshNonce, isLoggedIn]);
 
   async function toggleBookmark() {
@@ -113,42 +109,82 @@ export default function DictionaryPane({ module, focusedReference, onVerseRefCli
   }, [module, focusedReference, refreshNonce]);
 
   useEffect(() => {
+    setMissing('');
+    closePicker();
+    setLoadingEntry(false);
     setSelectedKey(null);
     setEntryHtml('');
     setError(null);
-    setFilter('');
     setToc([]);
     setTocOpen(false);
   }, [module]);
 
   useEffect(() => {
-    if (mode !== 'keys' || !module) return;
+    if (mode !== 'keys' || !module || !active || !showDropdown) return;
+    const controller = new AbortController();
+    let timer;
     setLoadingKeys(true);
-    api
-      .listDictionaryKeys(module)
-      .then(setKeys)
-      .catch((e) => setError(e.message))
-      .finally(() => setLoadingKeys(false));
-  }, [mode, module, refreshNonce]);
-
-  useEffect(() => {
-    if (initialKey) {
-      setMode('keys');
-      setSelectedKey(initialKey);
+    setSearchError(false);
+    setCursor(0);
+    document.getElementById(listId)?.parentElement?.scrollTo?.(0, 0);
+    setPage({ results: [] });
+    async function search() {
+      try {
+        const data = await api.searchDictionary(module, filter.trim(), offset, controller.signal);
+        if (controller.signal.aborted) return;
+        setPage(data);
+        if (data.indexing) timer = setTimeout(search, 2000);
+      } catch {
+        if (!controller.signal.aborted) setSearchError(true);
+      } finally {
+        if (!controller.signal.aborted) setLoadingKeys(false);
+      }
     }
-  }, [initialKey]);
+    timer = setTimeout(search, filter ? 180 : 0);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [mode, module, active, showDropdown, filter, offset, refreshNonce]);
+
+  // Each row owns its comparison. Only the newly activated tab resolves it.
+  useEffect(() => {
+    if (!active || !module || initialFilter) return;
+    const request = initialKey && initialKey !== lastRequest.current ? initialKey : null;
+    const strong = request?.strong?.replace(/^([GH])0+(?=\d)/i, '$1').toUpperCase() || comparison?.current;
+    if (typeof request === 'string') { pickKey(request); return; }
+    if (!strong) return;
+    const controller = new AbortController();
+    resolving.current = controller;
+    api.searchDictionary(module, strong, 0, controller.signal).then(({ results, numbered }) => {
+      if (controller.signal.aborted) return;
+      lastRequest.current = initialKey;
+      if (!request && numbered === false) return;
+      if (request && comparison) comparison.current = strong;
+      const match = results.find(item => item.strong === strong);
+      // A drawer lookup can arrive after the user has started another search.
+      // Update the entry behind the picker without dismissing their new query.
+      if (match) {
+        setMissing('');
+        setSelectedKey(match.key);
+      } else {
+        setMissing(strong);
+        setSelectedKey(null);
+        setLoadingEntry(false);
+      }
+    }).catch(() => { if (!controller.signal.aborted) setError('Unable to look up ' + strong); });
+    return () => controller.abort();
+  }, [module, active, initialKey, initialFilter]);
 
   useEffect(() => {
     if (initialFilter) {
       setMode('keys');
       setSelectedKey(null);
+      setOffset(0);
       setFilter(initialFilter);
       setShowDropdown(true);
     }
   }, [initialFilter]);
 
   useEffect(() => {
-    if (!selectedKey || mode !== 'keys') return;
+    if (!active || !selectedKey || mode !== 'keys') return;
     let cancelled = false;
     setLoadingEntry(true);
     setError(null);
@@ -159,17 +195,20 @@ export default function DictionaryPane({ module, focusedReference, onVerseRefCli
       .getDictionaryEntry(module, selectedKey)
       .then((res) => {
         if (cancelled) return;
-        const { html, toc: newToc } = injectTocLinks(res.html);
+        if (res.strong && comparison && !comparison.current) comparison.current = res.strong;
+        const { html, toc: newToc } = injectTocLinks(sanitize(res.html));
         setEntryHtml(html);
         setToc(newToc);
       })
-      .catch(() => {
+      .catch(async () => {
         if (cancelled) return;
-        // Exact key not found — try a prefix match from the loaded keys list.
+        // Resolve abbreviated cross-references using ranked keys.
         // Handles cases like selectedKey="MEASURE" when the entry is
         // "MEASURE (NOUN AND VERB)" or "MEASURE, NOUN".
         const q = selectedKey.toLowerCase();
-        const match = keys.find((k) => {
+        const page = await api.searchDictionary(module, q, 0).catch(() => null);
+        if (cancelled) return;
+        const match = page?.results.map(item => item.key).find((k) => {
           const kl = k.toLowerCase();
           return kl === q || kl.startsWith(q + ' ') || kl.startsWith(q + ',') || kl.startsWith(q + '(');
         });
@@ -182,23 +221,42 @@ export default function DictionaryPane({ module, focusedReference, onVerseRefCli
       })
       .finally(() => { if (!cancelled) setLoadingEntry(false); });
     return () => { cancelled = true; };
-  }, [module, selectedKey, mode]);
+  }, [module, selectedKey, mode, active]);
 
-  const filteredKeys = useMemo(() => {
-    if (!filter.trim()) return keys.slice(0, 500);
-    const f = filter.toLowerCase();
-    return keys.filter((k) => {
-      if (k.toLowerCase().includes(f)) return true;
-      // Also match Latin transliteration of Greek keys so typing e.g. "agalma"
-      // finds the entry "ἄγαλμα".
-      return transliterateGreek(k).toLowerCase().includes(f);
-    }).slice(0, 500);
-  }, [keys, filter]);
-
-  function pickKey(k) {
-    setSelectedKey(k);
+  function closePicker() {
     setShowDropdown(false);
+    setOffset(0);
     setFilter('');
+  }
+
+  function pickKey(key, strong) {
+    resolving.current?.abort();
+    lastRequest.current = initialKey;
+    if (comparison) comparison.current = strong || (/^[GH]\d+$/i.test(key) ? key.toUpperCase() : null);
+    setMissing('');
+    setSelectedKey(key);
+    closePicker();
+  }
+
+  const choices = [
+    ...(!filter.trim() && !offset ? bookmarks.map(b => ({ key: b.reference, bookmark: true })) : []),
+    ...page.results,
+  ];
+
+  function navigate(event) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Escape') { closePicker(); return; }
+    if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
+    event.preventDefault();
+    if (!showDropdown) { setShowDropdown(true); return; }
+    const item = choices[cursor];
+    if (event.key === 'Enter') {
+      if (item) pickKey(item.key, item.strong);
+      return;
+    }
+    const next = Math.max(0, Math.min(choices.length - 1, cursor + (event.key === 'ArrowDown' ? 1 : -1)));
+    setCursor(next);
+    document.getElementById(listId + next)?.scrollIntoView?.({ block: 'nearest' });
   }
 
   function jumpToSection(id) {
@@ -289,7 +347,7 @@ export default function DictionaryPane({ module, focusedReference, onVerseRefCli
           {refVerses.map((v) => (
             <div key={`${v.chapter}-${v.verseNr}`} className="mb-2">
               <sup className="mr-1 text-xs text-pageAccent">{v.verseNr}</sup>
-              <div className="inline" dangerouslySetInnerHTML={{ __html: v.content }} />
+              <div className="inline" dangerouslySetInnerHTML={{ __html: sanitize(v.content) }} />
             </div>
           ))}
         </SelectableNoteRegion>
@@ -311,65 +369,64 @@ export default function DictionaryPane({ module, focusedReference, onVerseRefCli
       {/* Compact entry picker header */}
       <div className="relative shrink-0 border-b border-rule bg-ink px-3 py-2">
         <div
-          className="flex cursor-text items-center gap-2 rounded border border-rule bg-page/30 px-3 py-1.5"
+          className="relative z-20 flex min-h-11 cursor-text items-center gap-2 rounded border border-rule bg-panel px-3 py-1.5"
           onClick={() => { setShowDropdown(true); filterInputRef.current?.focus(); }}
         >
           <input
+            role="combobox"
+            aria-label="Search dictionary"
+            aria-expanded={showDropdown}
+            aria-controls={showDropdown ? listId : undefined}
+            aria-activedescendant={showDropdown && choices[cursor] ? listId + cursor : undefined}
+            onKeyDown={navigate}
+            maxLength={120}
             name="entry-search"
             ref={filterInputRef}
             value={filter}
-            onChange={(e) => { setFilter(e.target.value); setShowDropdown(true); }}
-            onFocus={() => setShowDropdown(true)}
-            placeholder={selectedKey || 'Search entries…'}
-            className="min-w-0 flex-1 bg-transparent text-sm text-parchment placeholder:text-muted focus:outline-none"
+            onChange={(e) => { setOffset(0); setFilter(e.target.value); setShowDropdown(true); }}
+            onFocus={() => { resolving.current?.abort(); setShowDropdown(true); }}
+            placeholder="Search words, definitions or Strong’s numbers…"
+            className="min-w-0 flex-1 text-ellipsis bg-transparent text-base lg:text-sm text-parchment placeholder:text-muted focus:outline-none"
           />
           {selectedKey && !showDropdown && (
-            <span className="shrink-0 text-xs text-muted">{selectedKey}</span>
+            <span className="max-w-[35%] truncate text-xs text-muted">{selectedKey}</span>
           )}
           <ChevronDown size={14} className={`shrink-0 text-muted transition-transform ${showDropdown ? 'rotate-180' : ''}`} />
         </div>
 
         {showDropdown && (
           <>
-            {/* Backdrop */}
-            <div className="fixed inset-0 z-10" onClick={() => { setShowDropdown(false); setFilter(''); }} />
-            {/* Dropdown list */}
-            <div className="absolute left-3 right-3 top-full z-20 mt-1 max-h-52 overflow-y-auto rounded border border-rule bg-ink shadow-lg">
-              {!filter.trim() && bookmarks.length > 0 && (
-                <div className="border-b border-rule/30 pb-1 mb-1">
-                  <p className="px-3 py-1 text-xs text-muted">Bookmarks</p>
-                  {bookmarks.map((bm) => (
-                    <button
-                      key={bm.id}
-                      onMouseDown={(e) => { e.preventDefault(); pickKey(bm.reference); }}
-                      className={`flex w-full items-center gap-2 truncate px-3 py-1.5 text-left text-sm ${
-                        selectedKey === bm.reference ? 'bg-verdigris/20 text-brass' : 'text-parchment/90 hover:bg-panel'
-                      }`}
-                    >
-                      <Bookmark size={12} className="shrink-0 fill-brass text-brass" />
-                      {bm.reference}
-                    </button>
-                  ))}
-                </div>
+            <div className="fixed inset-0 z-10" onClick={closePicker} />
+            <div className="absolute left-3 right-3 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded border border-rule bg-ink shadow-lg">
+              {page.keysOnly && <p className="px-3 py-1 text-xs text-muted">{page.indexing ? 'Indexing definitions…' : 'Key search only'}</p>}
+              <div id={listId} role="listbox" aria-label="Dictionary entries">
+                {choices.map(({ key, strong, title, lemma, transliteration, preview, bookmark }, i) => (
+                  <button
+                    key={i} id={listId + i} role="option" aria-selected={i === cursor}
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => pickKey(key, strong)}
+                    className={`block min-h-11 w-full px-3 py-1.5 text-left text-sm hover:bg-panel ${i === cursor ? 'bg-verdigris/20 text-brass' : 'text-parchment'}`}
+                  >
+                    <span className="block truncate">
+                      {bookmark && <Bookmark size={12} className="mr-1 inline fill-brass text-brass" />}
+                      <bdi>{strong || key}</bdi>
+                      {strong && strong !== key && <span className="ml-1 text-xs text-muted">{key}</span>}
+                      {lemma && <bdi className="ml-2 font-display text-base">{lemma}</bdi>}
+                      {transliteration && <span> ({transliteration})</span>}
+                      {title && <bdi className="ml-2">{title}</bdi>}
+                    </span>
+                    {preview && <span dir="auto" className="block truncate font-display text-sm text-parchment/80">{preview}</span>}
+                  </button>
+                ))}
+              </div>
+              {loadingKeys && <p className="px-3 py-2 text-xs text-muted">Searching…</p>}
+              {!loadingKeys && !choices.length && (
+                <p role="status" className="px-3 py-2 text-sm text-muted">{searchError ? 'Unable to search this dictionary.' : 'No matching entries in this dictionary.'}</p>
               )}
-              {loadingKeys && <p className="px-3 py-2 text-xs text-muted">Loading…</p>}
-              {!loadingKeys && filteredKeys.length === 0 && (
-                <p className="px-3 py-2 text-xs text-muted">No matches.</p>
-              )}
-              {filteredKeys.map((k) => (
-                <button
-                  key={k}
-                  onMouseDown={(e) => { e.preventDefault(); pickKey(k); }}
-                  className={`block w-full truncate px-3 py-1.5 text-left text-sm ${
-                    selectedKey === k ? 'bg-verdigris/20 text-brass' : 'text-parchment/90 hover:bg-panel'
-                  }`}
-                >
-                  {k}
-                </button>
-              ))}
-              {!loadingKeys && keys.length > 500 && filter.trim() === '' && (
-                <p className="px-3 py-2 text-xs text-muted">Showing first 500 — type to filter.</p>
-              )}
+              <div className="flex justify-between text-sm text-brass">
+                {offset > 0 && <button className="min-h-11 px-3" onClick={() => setOffset(Math.max(0, offset - 40))}>Previous</button>}
+                {page.more && <button className="ml-auto min-h-11 px-3" onClick={() => setOffset(offset + page.results.length)}>Next</button>}
+              </div>
             </div>
           </>
         )}
@@ -466,7 +523,8 @@ export default function DictionaryPane({ module, focusedReference, onVerseRefCli
         {/* Scrollable entry */}
         <div ref={contentRef} className="min-w-0 flex-1 overflow-y-auto px-6 py-6">
           {error && <p className="text-sm text-red-600">{error}</p>}
-          {!selectedKey && <p className="text-pageMuted">Search or browse entries above.</p>}
+          {missing && <p className="text-pageMuted">No entry for {missing} in this dictionary.</p>}
+          {!selectedKey && !missing && <p className="text-pageMuted">Search or browse entries above.</p>}
           {loadingEntry && <p className="text-pageMuted">Loading…</p>}
           {selectedKey && !loadingEntry && (
             <SelectableNoteRegion

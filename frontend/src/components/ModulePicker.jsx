@@ -75,7 +75,7 @@ export default function ModulePicker({ kind, excludeModules = [], label, title, 
                   onSelect(m.name, m.description || m.name, m.moduleType);
                   setOpen(false);
                 }}
-                className="block w-full truncate px-3 py-1.5 text-left text-xs text-parchment/90 hover:bg-ink hover:text-brass"
+                className={`block w-full px-3 py-1.5 text-left text-xs text-parchment/90 hover:bg-ink hover:text-brass ${kind === 'dictionary' ? 'whitespace-normal break-words' : 'truncate'}`}
               >
                 {m.description || m.name}
               </button>

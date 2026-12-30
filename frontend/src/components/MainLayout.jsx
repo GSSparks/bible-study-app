@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import ReaderPane from './ReaderPane.jsx';
 import CommentaryPane from './CommentaryPane.jsx';
 import DictionaryPane from './DictionaryPane.jsx';
@@ -43,6 +44,7 @@ export default function MainLayout({
   defaultBibleModule,
   isLoggedIn,
 }) {
+  const comparison = useRef(null);
   const { width: commentaryWidth, onDragStart: onCommentaryDragStart } = useResizableWidth({
     key: 'scriptorium-commentary-width',
     defaultWidth: 420,
@@ -129,6 +131,9 @@ export default function MainLayout({
               dictionary.tabs.map((tab) => (
                 <div key={tab.id} className={tab.id === dictionary.activeTabId ? 'h-full' : 'hidden'}>
                   <DictionaryPane
+                    isLoggedIn={isLoggedIn}
+                    comparison={comparison}
+                    active={tab.id === dictionary.activeTabId}
                     module={tab.module}
                     focusedReference={focusedReference}
                     onVerseRefClick={onVerseRefClick}

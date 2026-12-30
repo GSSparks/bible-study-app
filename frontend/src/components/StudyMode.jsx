@@ -163,7 +163,6 @@ export default function StudyMode({ auth, onNavigateToLibrary, pendingBibleOpen,
 
   function openStrongsInDictionary(strongsKey, preferredModuleCode = null) {
     const lang = strongsKey.startsWith('H') ? 'hebrew' : 'greek';
-    const swordDictKey = strongsKey.replace(/^[GH]/i, '').padStart(5, '0');
     api.listInstalledModules('DICT').then((mods) => {
       let match;
       if (preferredModuleCode) {
@@ -180,11 +179,10 @@ export default function StudyMode({ auth, onNavigateToLibrary, pendingBibleOpen,
         console.warn(`No installed Strong's dictionary module found for ${lang} (looking up ${strongsKey}).`);
         return;
       }
-      const dictKey = match.name.startsWith('builtin:') ? strongsKey : swordDictKey;
       const existingTab = dictionary.tabs.find((t) => t.module === match.name);
       const targetTabId = existingTab ? existingTab.id : dictionary.addTab(match.name, match.description || match.name);
       if (existingTab) dictionary.setActiveTabId(existingTab.id);
-      setPendingDictKey(dictKey);
+      setPendingDictKey({ strong: strongsKey });
       setPendingDictFilter(null);
       setPendingDictTabId(targetTabId);
     });

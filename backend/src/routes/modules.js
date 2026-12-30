@@ -1,3 +1,4 @@
+import { refreshDictionaries } from '../services/dictionarySearch.js';
 import { Router } from 'express';
 import multer from 'multer';
 import { swordService } from '../services/swordService.js';
@@ -100,6 +101,7 @@ modulesRouter.post('/install', requireAdmin, (req, res) => {
       job.message = progress?.message ?? '';
     })
     .then(() => {
+      void refreshDictionaries();
       job.status = 'complete';
       setTimeout(() => installJobs.delete(jobId), 5 * 60 * 1000);
     })
@@ -163,6 +165,7 @@ modulesRouter.post('/upload', requireAdmin, upload.single('file'), async (req, r
     if (ESWORD_EXTS.has(ext)) {
       const zipBuffer = await convertESword(req.file.buffer, ext, req.file.originalname);
       const moduleCode = await installMdModuleFromZip(zipBuffer);
+      void refreshDictionaries();
       return res.json({ status: 'installed', moduleCode });
     }
 
@@ -174,10 +177,12 @@ modulesRouter.post('/upload', requireAdmin, upload.single('file'), async (req, r
 
     if (isMd) {
       const moduleCode = await installMdModuleFromZip(req.file.buffer);
+      void refreshDictionaries();
       return res.json({ status: 'installed', moduleCode });
     }
 
     swordService.installModuleFromZip(req.file.buffer);
+    void refreshDictionaries();
     res.json({
       status: 'installed',
       note: "If it doesn't show up in the installed list right away, restart the backend — local module scanning may only happen at startup.",
@@ -194,9 +199,11 @@ modulesRouter.delete('/:moduleCode', requireAdmin, async (req, res, next) => {
     const code = req.params.moduleCode;
     if (isMdModuleCode(code)) {
       await removeMdModule(mdDirName(code));
+      void refreshDictionaries();
       return res.json({ status: 'removed', moduleCode: code });
     }
     await swordService.removeModule(code);
+    void refreshDictionaries();
     res.json({ status: 'removed', moduleCode: code });
   } catch (err) {
     next(err);
