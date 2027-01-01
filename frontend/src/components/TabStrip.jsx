@@ -1,5 +1,5 @@
 import ModulePicker from './ModulePicker.jsx';
-import { abbreviateTitle } from '../utils/abbreviateTitle.js';
+import { abbreviateTitle, dictionaryTabTitle } from '../utils/abbreviateTitle.js';
 import { useHorizontalScroll } from '../hooks/useHorizontalScroll.js';
 
 const KIND_LABEL = { bible: 'Bible', commentary: 'Commentary', dictionary: 'Reference' };
@@ -9,6 +9,7 @@ const KIND_LABEL = { bible: 'Bible', commentary: 'Commentary', dictionary: 'Refe
  * discoverable when empty, rather than disappearing entirely. */
 export default function TabStrip({ kind, tabs, activeTabId, onSetActiveTab, onCloseTab, onSwapTabModule, onAddTab }) {
   const scrollRef = useHorizontalScroll();
+  const dictionary = kind === 'dictionary';
   return (
     <div className="flex items-center border-b border-rule bg-panel px-2 py-1">
       <div ref={scrollRef} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
@@ -22,10 +23,10 @@ export default function TabStrip({ kind, tabs, activeTabId, onSetActiveTab, onCl
           >
             <button
               onClick={() => onSetActiveTab(tab.id)}
-              className={`px-2 py-1 ${tab.id === activeTabId ? '' : 'hover:text-parchment'}`}
+              className={`px-2 py-1 ${dictionary ? 'max-w-[180px] truncate' : ''} ${tab.id === activeTabId ? '' : 'hover:text-parchment'}`}
               title={tab.title}
             >
-              {abbreviateTitle(tab.title)}
+              {dictionary ? dictionaryTabTitle(tab.title) : abbreviateTitle(tab.title)}
             </button>
             <ModulePicker
               kind={kind}

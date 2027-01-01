@@ -160,6 +160,8 @@ export const api = {
     const path = `/strongs/${encodeURIComponent(key)}`;
     return signal ? studyRead(request, path, signal, false, noteVersion) : request(path);
   },
+  searchDictionary: (module, q, offset, signal) =>
+    request(`/dictionary/${encodeURIComponent(module)}/search?${new URLSearchParams({ q, offset })}`, { signal }),
   listDictionaryKeys: (module) => request(`/dictionary/${encodeURIComponent(module)}/keys`),
   getDictionaryEntry: (module, key) =>
   request(`/dictionary/${encodeURIComponent(module)}/entry?key=${encodeURIComponent(key)}`),

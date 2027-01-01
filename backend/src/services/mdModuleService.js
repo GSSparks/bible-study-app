@@ -5,7 +5,7 @@ import { marked } from 'marked';
 import AdmZip from 'adm-zip';
 import { getESwordKeys, getESwordEntry, getESwordAllEntries } from './eSwordService.js';
 
-const MD_MODULES_PATH = process.env.MD_MODULES_PATH || '/data/md-modules';
+export const MD_MODULES_PATH = process.env.MD_MODULES_PATH || '/data/md-modules';
 export const MD_PREFIX = 'md:';
 
 export function isMdModuleCode(code) {
@@ -197,28 +197,22 @@ export async function getMdPassage(moduleDirName, ref) {
   }));
 }
 
-export async function getMdDictionaryKeys(moduleDirName) {
-  const modulePath = join(MD_MODULES_PATH, moduleDirName);
-  let files;
-  try {
-    files = await readdir(modulePath);
-  } catch {
-    return [];
-  }
-
-  const keys = [];
+export async function* mdDictionaryRows(moduleDirName) {
+  const dir = join(MD_MODULES_PATH, moduleDirName);
+  const files = await readdir(dir).catch(() => []);
   for (const file of files) {
-    if (file === 'module.json' || !file.endsWith('.md')) continue;
-    try {
-      const content = await readFile(join(modulePath, file), 'utf8');
-      const sections = parseSections(content);
-      if (sections.length > 0) {
-        sections.forEach((s) => keys.push(s.key));
-      } else {
-        keys.push(basename(file, '.md'));
-      }
-    } catch {}
+    if (!file.endsWith('.md')) continue;
+    const content = await readFile(join(dir, file), 'utf8').catch(() => null);
+    if (content === null) continue;
+    const sections = parseSections(content);
+    if (!sections.length) sections.push({ key: basename(file, '.md'), content });
+    for (const section of sections) yield section;
   }
+}
+
+export async function getMdDictionaryKeys(moduleDirName) {
+  const keys = [];
+  for await (const { key } of mdDictionaryRows(moduleDirName)) keys.push(key);
   return keys.sort((a, b) => a.localeCompare(b));
 }
 
@@ -351,33 +345,20 @@ export async function getMdDictionaryEntry(moduleDirName, key) {
   const modulePath = join(MD_MODULES_PATH, moduleDirName);
   const slug = key.toLowerCase().replace(/\s+/g, '-');
 
-  // Try individual file named after the key first
-  try {
-    const content = await readFile(join(modulePath, `${slug}.md`), 'utf8');
-    const sections = parseSections(content);
-    if (sections.length === 0) return mdToHtml(content);
-    const match = sections.find((s) => s.key.toLowerCase() === key.toLowerCase());
-    if (match) return mdToHtml(match.content);
-  } catch {}
-
-  // Search all .md files for a ## section matching the key
-  let files;
-  try {
-    files = await readdir(modulePath);
-  } catch {
-    return null;
-  }
-
-  for (const file of files) {
-    if (file === 'module.json' || !file.endsWith('.md')) continue;
+  // Keys may include slashes in section headings. Only try safe single filenames.
+  if (!/[\\/]/.test(slug)) {
     try {
-      const content = await readFile(join(modulePath, file), 'utf8');
+      const content = await readFile(join(modulePath, `${slug}.md`), 'utf8');
       const sections = parseSections(content);
+      if (sections.length === 0) return mdToHtml(content);
       const match = sections.find((s) => s.key.toLowerCase() === key.toLowerCase());
       if (match) return mdToHtml(match.content);
     } catch {}
   }
 
+  for await (const section of mdDictionaryRows(moduleDirName)) {
+    if (section.key.toLowerCase() === key.toLowerCase()) return mdToHtml(section.content);
+  }
   return null;
 }
 

@@ -40,15 +40,15 @@ jobs:
       # its native Node.js addon.  That library is not in Ubuntu's apt repos and
       # is not needed at test time — the entire module is aliased to a JS mock in
       # vitest.config.js.  Skip all postinstall/gyp scripts, then rebuild only
-      # argon2 (the one other native module we actually call at test time), and
+      # argon2 and SQLite for dictionary search, and
       # generate the Prisma client that prisma's own postinstall would have done.
       - name: Install backend dependencies (skip native builds)
         working-directory: backend
         run: npm install --ignore-scripts
 
-      - name: Build argon2 native module
+      - name: Build native test dependencies
         working-directory: backend
-        run: npm rebuild argon2
+        run: npm rebuild argon2 better-sqlite3
 
       - name: Generate Prisma client
         working-directory: backend

@@ -3,25 +3,26 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.resolve(__dirname, '../../data');
+export const DATA_DIR = path.resolve(__dirname, '../../data');
 
 export const BUILTIN_PREFIX = 'builtin:';
 
-// moduleCode → { meta, entries, byStrongs: Map, byLemma: Map, dir }
+// moduleCode → { meta, entries, byStrongs: Map, byLemma: Map, groups }
 const modules = new Map();
 let initialized = false;
 
-function loadAll() {
+function loadAll(only) {
   let dirs;
   try { dirs = fs.readdirSync(DATA_DIR); } catch { return; }
 
   for (const dir of dirs) {
+    if (only && BUILTIN_PREFIX + dir !== only) continue;
     const metaPath = path.join(DATA_DIR, dir, 'module.json');
     if (!fs.existsSync(metaPath)) continue;
 
     let meta;
     try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')); } catch { continue; }
-    if (!meta.dataFile) continue;
+    if (typeof meta?.dataFile !== 'string' || !meta.dataFile) continue;
 
     const dataPath = path.join(DATA_DIR, dir, meta.dataFile);
     let entries;
@@ -29,13 +30,19 @@ function loadAll() {
 
     const byStrongs = new Map();
     const byLemma = new Map();
+    if (!Array.isArray(entries)) continue;
+    entries = entries.filter(e => e && typeof (e.strongs || e.id) === 'string');
+    const groups = new Map();
     for (const entry of entries) {
+      const key = entry.strongs || entry.id;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(entry);
       if (entry.strongs) byStrongs.set(entry.strongs.toUpperCase(), entry);
-      if (entry.lemma) byLemma.set(entry.lemma, entry);
-      if (entry.lemma_normalized) byLemma.set(entry.lemma_normalized.toLowerCase(), entry);
+      if (typeof entry.lemma === 'string') byLemma.set(entry.lemma, entry);
+      if (typeof entry.lemma_normalized === 'string') byLemma.set(entry.lemma_normalized.toLowerCase(), entry);
     }
 
-    modules.set(BUILTIN_PREFIX + dir, { meta, entries, byStrongs, byLemma });
+    modules.set(BUILTIN_PREFIX + dir, { meta, entries, byStrongs, byLemma, groups });
   }
 }
 
@@ -92,6 +99,8 @@ export function getBuiltinDictionaryEntry(moduleCode, key) {
   if (!mod) return null;
 
   const upper = key.toUpperCase();
+  const group = mod.groups.get(upper) || mod.groups.get(key);
+  if (group) return group.map(entryToHtml).join('<hr>');
   const entry =
     mod.byStrongs.get(upper) ||
     mod.byLemma.get(key) ||
@@ -106,11 +115,25 @@ export function listBuiltinDictionaryKeys(moduleCode) {
   ensureLoaded();
   const mod = modules.get(moduleCode);
   if (!mod) return [];
-  return mod.entries.map((e) => e.strongs || e.id);
+  return [...mod.groups.keys()];
+}
+
+export function* builtinRows(code) {
+  if (!modules.has(code)) loadAll(code);
+  for (const [key, group] of modules.get(code).groups) {
+    const first = group.find(e => e.lemma) || group[0];
+    yield {
+      key, lemma: first.lemma || '', transliteration: first.transliteration || '',
+      grammar: typeof first.grammar === 'string' ? first.grammar : '',
+      title: [...new Set(group.map(e => e.english_keyword).filter(Boolean))].join(' · '),
+      raw: group.map(e => e.text || (Array.isArray(e.paragraphs) ? e.paragraphs.join(' ') : '')).join(' '),
+    };
+  }
 }
 
 function entryToHtml(entry) {
   const parts = [];
+  if (entry.english_keyword) parts.push(`<h3>${entry.english_keyword}</h3>`);
 
   const lemma = entry.lemma ?? '';
   const translit = entry.transliteration ? `<span class="lex-translit"> (${entry.transliteration})</span>` : '';

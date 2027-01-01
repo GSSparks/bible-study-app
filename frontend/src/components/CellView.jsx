@@ -300,9 +300,6 @@ function Workspace({
 
   function openStrongsInDictionary(strongsKey, preferredModuleCode = null) {
     const lang = strongsKey.startsWith('H') ? 'hebrew' : 'greek';
-    // SWORD StrongsGreek keys are zero-padded 5-digit numbers without the G/H prefix.
-    // Builtin modules use the full G/H-prefixed Strong's key directly.
-    const swordDictKey = strongsKey.replace(/^[GH]/i, '').padStart(5, '0');
     api.listInstalledModules('DICT').then((mods) => {
       let match;
       if (preferredModuleCode) {
@@ -316,8 +313,6 @@ function Workspace({
           candidates.find((m) => /strong/i.test(m.description || m.name));
       }
       if (!match) return;
-      // Builtin modules use full G/H-prefixed keys; SWORD StrongsGreek uses padded numbers.
-      const dictKey = match.name.startsWith('builtin:') ? strongsKey : swordDictKey;
 
       // Find or create a dictionary pane
       let dictCol = layout.columns.find((c) => c.rows.some((r) => r.type === 'dictionary'));
@@ -342,7 +337,7 @@ function Workspace({
       } else {
         targetTabId = layout.addTab(targetColId, targetRowId, match.name, match.description || match.name);
       }
-      setPendingDictKey(dictKey);
+      setPendingDictKey({ strong: strongsKey });
       setPendingDictFilter(null);
       setPendingDictTabId(targetTabId);
     });

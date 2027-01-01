@@ -87,6 +87,7 @@ function ColDropZone({ colId, position, isActive, onDragOver, onDrop }) {
 // ─── Individual pane shell ────────────────────────────────────────────────────
 
 function PaneShell({ col, row, shared, layoutOps, primaryBiblePaneId, isDragging, onDragStart, onDragEnd, isMobile }) {
+  const comparison = useRef(null);
   const [interlinearMode, setInterlinearMode] = useState(false);
   const bibleTabScrollRef = useHorizontalScroll();
 
@@ -385,8 +386,10 @@ function PaneShell({ col, row, shared, layoutOps, primaryBiblePaneId, isDragging
               {row.tabs.map((tab) => (
                 <div key={tab.id} className={tab.id === row.activeTabId ? 'h-full' : 'hidden'}>
                   <DictionaryPane
+                    comparison={comparison}
+                    active={visible && tab.id === row.activeTabId}
                     module={tab.module}
-                    focusedReference={tab.id === row.activeTabId ? linkedReference : null}
+                    focusedReference={visible && tab.id === row.activeTabId ? linkedReference : null}
                     onVerseRefClick={onVerseRefClick}
                     onStrongsClick={onStrongsClick}
                     onOpenInDictionary={openStrongsInDictionary}
@@ -733,6 +736,11 @@ export default function WorkspaceLayout({
   const [dragging, setDragging] = useState(null); // { colId, rowId }
   const [over, setOver] = useState(null);
   const [mobilePaneId, setMobilePaneId] = useState(null);
+  useEffect(() => {
+    if (!shared.pendingDictKey) return;
+    const target = columns.flatMap(c => c.rows).find(row => row.tabs?.some(t => t.id === shared.pendingDictTabId));
+    if (target) setMobilePaneId(target.id);
+  }, [shared.pendingDictKey, shared.pendingDictTabId]);
   // Bible focus follows the wheel immediately. Linked panes only need the
   // final verse. Direct navigation and opening a mobile pane remain immediate.
   const [scrollTarget, setScrollTarget] = useState(null);

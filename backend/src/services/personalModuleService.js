@@ -121,6 +121,18 @@ export async function listPersonalKeys(moduleCode, userId) {
   return entries.map((e) => e.key);
 }
 
+// Keep personal searches in PostgreSQL, outside shared dictionary indexes.
+export async function searchPersonalEntries(code, userId, q, offset, take) {
+  await assertOwnsModule(code, userId);
+  const contains = { contains: q.replace(/[\\%_]/g, c => '\\' + c), mode: 'insensitive' };
+  return prisma.personalEntry.findMany({
+    where: { moduleId: extractModuleId(code), key: { not: null },
+      OR: [{ key: contains }, { title: contains }, { body: contains }] },
+    select: { key: true, title: true, body: true },
+    orderBy: [{ key: 'asc' }, { id: 'asc' }], skip: offset, take,
+  });
+}
+
 /** DICT-type: a single entry's HTML by its exact key. */
 export async function getPersonalEntryByKey(moduleCode, key, userId) {
   await assertOwnsModule(moduleCode, userId);
